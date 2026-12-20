@@ -1100,14 +1100,26 @@ pub fn release_of(directory: &Path, name: &str) -> Result<RunbookRelease, Releas
 }
 
 /// The canonical fingerprint of one document in a runbook's directory.
-fn fingerprint(directory: &Path, document: &str) -> Result<ContentDigest, String> {
+///
+/// Crate-visible because a commitment's documents and a change's are fingerprinted the same way, by
+/// this one function and [`fingerprint_source`] (the change `hold-a-change-to-the-project-s-
+/// commitments`).
+pub(crate) fn fingerprint(directory: &Path, document: &str) -> Result<ContentDigest, String> {
     let path = directory.join(document);
     let source = std::fs::read_to_string(&path)
         .map_err(|error| format!("its {document} could not be read: {error}"))?;
+    fingerprint_source(&source, document)
+}
+
+/// The canonical fingerprint of a document's source, `document` naming it in a refusal.
+///
+/// Apart from [`fingerprint`] for a document read from somewhere other than a directory: a
+/// commitment at a trusted base is read from Git's objects, never from the working tree.
+pub(crate) fn fingerprint_source(source: &str, document: &str) -> Result<ContentDigest, String> {
     // Formatted before it is hashed, so two copies of one document that differ only in formatting
     // fingerprint alike. The formatter refuses only ambiguity, and a document it refuses is one the
     // validator already reported — so the refusal is carried rather than smoothed over.
-    let canonical = htmlspec_format::format(&source)
+    let canonical = htmlspec_format::format(source)
         .map_err(|error| format!("its {document} cannot be formatted canonically: {error}"))?;
     Ok(ContentDigest::of(canonical.as_bytes()))
 }

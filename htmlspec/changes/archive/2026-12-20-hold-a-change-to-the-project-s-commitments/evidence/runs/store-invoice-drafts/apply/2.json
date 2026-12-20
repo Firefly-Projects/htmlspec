@@ -1,0 +1,201 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 2,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:a6da239b242df0c2ec28b62f880940ef4cf273ce796227c1635d4c3e12b58104"
+    }
+  ],
+  "since": "Attempt 1 found seven checks unmet: persistence had no round-trip test and no version on the stored shape, rollout had no flag, no named stages, and no rollback, and telemetry had no metric and no failure log. The design gained decision-the-stored-draft-is-versioned, decision-drafts-ship-behind-a-flag, decision-the-rollout-has-three-stages, decision-the-rollback-turns-the-flag-off, decision-draft-operations-are-observed, the accepted risk risk-a-rolled-back-draft-is-unread, and a section saying where the change meets each commitment. The tasks gained task-2-1, task-2-2, task-3-1, task-3-2, task-4-1, and task-4-2, each naming its files and its tests. task-1-1 and task-1-2 are unchanged.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "d828f6e2bd9a265246d1366b02a1865928ebba08",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:b16237fb8e898e28a90d2e5c35c08e0b6f8b966ad26622d2731be557dfdb6d23",
+      "paths": 52
+    },
+    "documents": {
+      "proposal.html": "sha256:a0070c6aa73a5c5c183decc7bd8177d47c3f260c844e30b534ae4db913aa67bf",
+      "design.html": "sha256:35e405e3f084363a9c95ffbffea6220528309038ea26396420852f9ded6711d4",
+      "tasks.html": "sha256:4b140228a8add981ec5c61fb48da65e5d9241d08855a6ef4fad99e74e3433c08"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": "yes",
+          "account": "InvoiceDraft is the one type the change persists. task-2-2 writes an InvoiceDraft holding a customer, a finished line, and an unfinished line to the drafts table, reads it back, and tests the value read equal to the value written.",
+          "metBy": [
+            "task-2-2"
+          ]
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": "yes",
+          "account": "decision-the-stored-draft-is-versioned gives each drafts-table record a shape_version, written as 1 and read before any other field, and task-2-1 makes loading check it and tests that a record with an unknown version is refused before its other fields are read.",
+          "metBy": [
+            "decision-the-stored-draft-is-versioned",
+            "task-2-1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "decision-drafts-ship-behind-a-flag puts the page's save on close and load on return behind the invoice_drafts flag, off by default, and task-3-1 builds the flag and tests that at its default the page saves and loads nothing.",
+          "metBy": [
+            "decision-drafts-ship-behind-a-flag",
+            "task-3-1"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "yes",
+          "account": "decision-the-rollout-has-three-stages names the stages, the team's own accounts, then one account in ten, then every account, and names the change's author as the one who widens each, after a week of the stage before with no failed save-draft or load-draft logged.",
+          "metBy": [
+            "decision-the-rollout-has-three-stages"
+          ]
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-the-rollback-turns-the-flag-off states the rollback, turning invoice_drafts off at whatever stage it has reached, and task-3-2 tests that after a draft is saved with the flag on, turning the flag off leaves the page saving nothing on close and loading nothing on return.",
+          "metBy": [
+            "decision-the-rollback-turns-the-flag-off",
+            "task-3-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": false,
+      "reason": "The change adds no grant, invitation, permission, or role, and alters no one's access to any resource: a person saves the invoice they are writing as a draft and loads that draft back. The revision since attempt 1 adds a version, a flag, metrics, and logs, none of which gives anyone access they did not have or takes any away.",
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "The change adds two service operations, save-draft and load-draft, named in decision-draft-operations-are-observed. task-4-1 makes each count its calls and time each call, and tests both by reading them after one save and one load.",
+          "metBy": [
+            "decision-draft-operations-are-observed",
+            "task-4-1"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "task-4-2 makes each failure of save-draft and of load-draft write a log line naming the operation and what failed, a refused shape_version included, and tests it with the drafts table unavailable.",
+          "metBy": [
+            "decision-draft-operations-are-observed",
+            "task-4-2"
+          ]
+        }
+      ]
+    }
+  ]
+}

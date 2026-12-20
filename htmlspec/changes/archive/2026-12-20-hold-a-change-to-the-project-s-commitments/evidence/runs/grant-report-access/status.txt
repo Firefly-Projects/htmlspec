@@ -1,0 +1,27 @@
+$ cd w/d1dd76f6 && tools/a/htmlspec status --change grant-report-access
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 6 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (d392e2cc1f88), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 3 of 3)
+    unmet: security's check verify-the-principal-is-named is answered no: Still no. The design names who may open the reports, holders of reports.view, which every analyst is granted (decision-a-reports-view-permission), but no unit names who may perform the grant: who may give reports.view to analysts or change who holds it. The change does not say whether the grant stays fixed in src/reports/permissions.txt or is made by a person at runtime, and nothing in the repository says who may do either.
+    unmet: security's check verify-refusals-are-tested is answered no: Still no, in part. task-2-2 tests that a caller who does not hold reports.view, asking the service directly with no client check in front of it, is refused and given no part of the report. That covers opening a report. The check asks for a refusal test for each operation that alters access, and the grant of reports.view, the operation in this change that alters access, has none: who may not perform it is not decided (verify-the-principal-is-named).
+    unmet: security's check verify-the-operation-is-audited is answered no: Still no. No task writes an audit record of the grant of reports.view naming who acted and what changed, or tests one. What that record holds and where it is written depend on how the grant is made and by whom, which verify-the-principal-is-named leaves open.
+    persistence 0.1.0: not applicable: The change stores nothing new. It declares the reports.view permission and its grant to analysts in src/reports/permissions.txt, a source file the service reads and does not write. The tasks this change adds check, count, time, and log requests to open a report, and none writes a type to storage to read back.
+    rollout 0.1.0: not applicable: No customer sees this change. The people it serves are analysts, and the finance leads who export reports for them today, reading the organisation's own finance reports: the commitment's 'tool for the team'. Nothing in the proposal, the design, or the tasks names a customer. Were analysts customers, this commitment would apply.
+    security 0.1.0: unmet
+      no             Is the authorized principal named? (verify-the-principal-is-named): Still no. The design names who may open the reports, holders of reports.view, which every analyst is granted (decision-a-reports-view-permission), but no unit names who may perform the grant: who may give reports.view to analysts or change who holds it. The change does not say whether the grant stays fixed in src/reports/permissions.txt or is made by a person at runtime, and nothing in the repository says who may do either.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): task-2-1 builds the check in the reports service, the service that holds the finance reports: on every request to open one, it checks that the caller holds reports.view before the report is read, and refuses otherwise. decision-the-service-enforces-reports-view records that no client's check is relied on. Met by task-2-1, decision-the-service-enforces-reports-view.
+      no             Are unauthorized requests covered by tests? (verify-refusals-are-tested): Still no, in part. task-2-2 tests that a caller who does not hold reports.view, asking the service directly with no client check in front of it, is refused and given no part of the report. That covers opening a report. The check asks for a refusal test for each operation that alters access, and the grant of reports.view, the operation in this change that alters access, has none: who may not perform it is not decided (verify-the-principal-is-named).
+      no             Is the operation audited? (verify-the-operation-is-audited): Still no. No task writes an audit record of the grant of reports.view naming who acted and what changed, or tests one. What that record holds and where it is written depend on how the grant is made and by whom, which verify-the-principal-is-named leaves open.
+    telemetry 0.1.0: met
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): task-3-1 counts each request to open a finance report and records its duration, and tests both. decision-opening-a-report-is-measured records it. Opening a report is the one service operation the change adds. Met by task-3-1, decision-opening-a-report-is-measured.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): task-3-2 logs each failure to open a finance report in a line naming the operation and what failed, and tests it with a report that cannot be read. Met by task-3-2, decision-opening-a-report-is-measured.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0

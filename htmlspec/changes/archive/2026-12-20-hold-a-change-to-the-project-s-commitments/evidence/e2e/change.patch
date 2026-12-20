@@ -1,0 +1,389 @@
+diff --git a/htmlspec/changes/add-user-invitations/design.html b/htmlspec/changes/add-user-invitations/design.html
+index a95f9a3..c2a25e2 100644
+--- a/htmlspec/changes/add-user-invitations/design.html
++++ b/htmlspec/changes/add-user-invitations/design.html
+@@ -22,6 +22,41 @@
+         <p>The invitation service checks that the caller is an administrator before it sends anything.</p>
+         <p data-field="rationale">The client is not trusted to check.</p>
+       </section>
++      <section class="decision" id="decision-the-invited-person-accepts" data-change="added" data-status="accepted">
++        <h3>Only the invited person accepts <span class="hs-id">decision-the-invited-person-accepts</span></h3>
++        <p>Only the person at the address an invitation was sent to may accept it, and accepting makes them a member of the workspace. The invitation service checks, before it grants anything, that the person accepting is the one the invitation names. task-1-4 builds acceptance and that check in src/invitations/service.txt. This is where the change meets security 0.1.0's req-name-who-may-act and req-enforce-the-decision for accepting.</p>
++        <p data-field="rationale">The proposal has the invitation grant the person access when they accept it, so accepting is the second operation that alters access, and its principal is the person invited.</p>
++      </section>
++      <section class="decision" id="decision-each-grant-is-audited" data-change="added" data-status="accepted">
++        <h3>Each invitation and each acceptance is audited <span class="hs-id">decision-each-grant-is-audited</span></h3>
++        <p>The invitation service calls the audit record writer when it sends an invitation, naming the administrator, the address, and the workspace, and when an invitation is accepted, naming the person, the workspace, and the membership granted. task-2-2 adds the call and its test. This is where the change meets security 0.1.0's req-audit-each-grant.</p>
++        <p data-field="rationale">Both operations alter access, so each writes a record of who acted and what changed.</p>
++      </section>
++      <section class="decision" id="decision-an-invitation-is-stored" data-change="added" data-status="accepted">
++        <h3>An invitation is stored, with a version <span class="hs-id">decision-an-invitation-is-stored</span></h3>
++        <p>An invitation is stored until it is accepted, as a record of its shape version, 1, the workspace, the address, the administrator who sent it, and when it was sent. The reader checks the version before it reads the rest, and does not read a record whose version it does not know. task-2-3 versions the shape and task-2-4 tests the round trip. This is where the change meets persistence 0.1.0's req-version-the-stored-shape and req-round-trip-each-persisted-type.</p>
++        <p data-field="rationale">Acceptance comes later than the invitation, so the service has to find it again, and a later release has to recognise a shape it does not know before it misreads one.</p>
++      </section>
++      <section class="decision" id="decision-invitations-are-measured" data-change="added" data-status="accepted">
++        <h3>Sending and accepting are measured, and each failure is logged <span class="hs-id">decision-invitations-are-measured</span></h3>
++        <p>Sending an invitation and accepting one each count their calls and record their duration. Each failure is logged, naming the operation and what failed: a caller who is not an administrator, a person who is not the one invited, an invitation that does not exist, or a stored record that cannot be read. task-2-7 adds the metrics and task-2-8 the log lines. This is where the change meets telemetry 0.1.0's req-measure-each-operation and req-log-each-failure.</p>
++        <p data-field="rationale">These are the change's two new operations, and the four failures are every way either one ends without its result.</p>
++      </section>
++      <section class="decision" id="decision-invitations-ship-behind-a-flag" data-change="added" data-status="accepted">
++        <h3>Invitations ship behind a flag <span class="hs-id">decision-invitations-ship-behind-a-flag</span></h3>
++        <p>Sending and accepting invitations ship behind the flag <code>invitations</code>, off by default. While it is off, POST /invitations and acceptance are answered as they were before this change, and an administrator adds a person by hand as today. task-2-5 adds the flag. This is where the change meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++        <p data-field="rationale">A flag that is off by default lets the change merge and deploy before anyone sees it.</p>
++      </section>
++      <section class="decision" id="decision-the-rollback-turns-the-flag-off" data-change="added" data-status="accepted">
++        <h3>The rollback turns the flag off <span class="hs-id">decision-the-rollback-turns-the-flag-off</span></h3>
++        <p>The rollback is turning <code>invitations</code> off, which restores the earlier behaviour. Invitations already sent stay stored and cannot be accepted while the flag is off; a person who accepted one keeps the membership it granted. task-2-6 tests that turning the flag off restores the earlier behaviour. This is where the change meets rollout 0.1.0's req-plan-the-rollback.</p>
++        <p data-field="rationale">Turning a flag off needs no release. Withdrawing a membership already granted would take access from a person who was given it, which a rollback of the feature does not do.</p>
++      </section>
++      <section class="decision" id="decision-stage-the-rollout" data-change="added" data-status="accepted">
++        <h3>The rollout has three stages <span class="hs-id">decision-stage-the-rollout</span></h3>
++        <p>The flag <code>invitations</code> is turned on in three stages. First, the team's own workspace, turned on by the engineer who ships the change. Second, the workspaces of five customers who asked for invitations, widened to by the product manager after a week in which no failure of sending or accepting is logged. Third, every workspace, widened to by the product manager after a further week with none. This is where the change meets rollout 0.1.0's req-stage-the-rollout.</p>
++        <p data-field="rationale">The person gave these stages and who widens each, when asked after the second apply evaluation. Nothing in the change or the repository held them.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/add-user-invitations/specification.html b/htmlspec/changes/add-user-invitations/specification.html
+new file mode 100644
+index 0000000..4080e5d
+--- /dev/null
++++ b/htmlspec/changes/add-user-invitations/specification.html
+@@ -0,0 +1,166 @@
++<!DOCTYPE html>
++<html lang="en">
++  <head>
++    <meta charset="utf-8">
++    <meta content="width=device-width, initial-scale=1" name="viewport">
++    <meta content="1.0.0" name="htmlspec-version">
++    <meta content="specification" name="htmlspec-kind">
++    <title>Invite users</title>
++    <style>
++      @layer htmlspec-fallback {
++        body { margin: 0; padding: 2rem max(1rem, calc((100% - 44rem) / 2)); background: #fdfcfa; color: #1a1a1a; font-family: Charter, Georgia, "Times New Roman", Times, serif; font-size: 1.0625rem; line-height: 1.55; }
++        code, kbd, samp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; }
++        pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.8rem; line-height: 1.45; background: #f2efe9; border-left: 2px solid #d6d2ca; padding: 0.7rem 0.9rem; margin: 0.4rem 0; overflow-x: auto; }
++        .hs-skip-link { position: absolute; left: -9999px; top: 0; }
++        .hs-skip-link:focus { left: 1.5rem; top: 1.5rem; }
++      }
++    </style>
++    <link href="../../assets/sha256-03627137bcbb81c9/htmlspec.css" rel="stylesheet">
++    <link href="../../assets/sha256-04ac9a24fc436a87/htmlspec-print.css" media="print" rel="stylesheet">
++  </head>
++  <body>
++    <a class="hs-skip-link" href="#hs-content">Skip to content</a>
++    <div class="hs-page">
++      <header class="hs-masthead">
++        <h1>Invite users</h1>
++        <p>What inviting a person to a workspace established: who may invite and accept, what is audited and stored, how both are observed, and the flag they ship behind.</p>
++        <dl class="hs-meta">
++          <dt>Kind</dt>
++          <dd><span class="hs-kind">specification</span></dd>
++          <dt>Contract</dt>
++          <dd>1.0.0</dd>
++          <dt>Subject</dt>
++          <dd>Invite users</dd>
++        </dl>
++      </header>
++      <nav class="hs-nav" aria-label="Document sections">
++        <h2>Contents</h2>
++        <ul>
++          <li><a href="#hs-requirements">Requirements</a></li>
++        </ul>
++      </nav>
++      <main class="hs-main" id="hs-content">
++        <section id="hs-requirements">
++          <h2>Requirements</h2>
++          <section class="requirement" id="req-an-administrator-invites" data-change="added">
++            <h3>An administrator invites a person by address <span class="hs-id">req-an-administrator-invites</span></h3>
++            <p>The invitation service SHALL send an invitation to an address only for a caller who is an administrator of the workspace, and SHALL refuse every other caller without sending anything.</p>
++            <article class="scenario" id="scenario-an-administrator-invites" data-change="added">
++              <h4>An administrator invites</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>The flag <code>invitations</code> is on, and the caller is an administrator of the workspace.</dd>
++                <dt>When</dt>
++                <dd>The caller posts an address to POST /invitations.</dd>
++                <dt>Then</dt>
++                <dd>An invitation reaches the address.</dd>
++              </dl>
++            </article>
++            <article class="scenario" id="scenario-a-member-is-refused" data-change="added">
++              <h4>A caller who is not an administrator is refused</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>The caller is not an administrator of the workspace.</dd>
++                <dt>When</dt>
++                <dd>The caller posts an address to POST /invitations.</dd>
++                <dt>Then</dt>
++                <dd>The service refuses, and no invitation is sent.</dd>
++              </dl>
++            </article>
++          </section>
++          <section class="requirement" id="req-the-invited-person-accepts" data-change="added">
++            <h3>Only the invited person accepts <span class="hs-id">req-the-invited-person-accepts</span></h3>
++            <p>The invitation service SHALL make a person a member of the workspace when they accept an invitation sent to their address, and SHALL refuse anyone else's acceptance without granting anything.</p>
++            <article class="scenario" id="scenario-the-invited-person-accepts" data-change="added">
++              <h4>The invited person accepts</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>An invitation sent to an address.</dd>
++                <dt>When</dt>
++                <dd>The person at that address accepts it.</dd>
++                <dt>Then</dt>
++                <dd>They are a member of the workspace.</dd>
++              </dl>
++            </article>
++            <article class="scenario" id="scenario-someone-else-is-refused" data-change="added">
++              <h4>Someone else is refused</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>An invitation sent to an address.</dd>
++                <dt>When</dt>
++                <dd>A person at another address accepts it.</dd>
++                <dt>Then</dt>
++                <dd>The service refuses, and no membership is granted.</dd>
++              </dl>
++            </article>
++          </section>
++          <section class="requirement" id="req-each-grant-is-audited" data-change="added">
++            <h3>Each invitation and each acceptance is audited <span class="hs-id">req-each-grant-is-audited</span></h3>
++            <p>The invitation service SHALL write an audit record when it sends an invitation, naming the administrator, the address, and the workspace, and when an invitation is accepted, naming the person, the workspace, and the membership granted.</p>
++            <article class="scenario" id="scenario-an-invitation-is-audited" data-change="added">
++              <h4>An invitation is sent and accepted</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>An administrator sends an invitation, and the invited person accepts it.</dd>
++                <dt>When</dt>
++                <dd>The audit records are read.</dd>
++                <dt>Then</dt>
++                <dd>One names the administrator, the address, and the workspace, and one names the person, the workspace, and the membership.</dd>
++              </dl>
++            </article>
++          </section>
++          <section class="requirement" id="req-an-invitation-is-stored-versioned" data-change="added">
++            <h3>An invitation is stored with a version its reader checks <span class="hs-id">req-an-invitation-is-stored-versioned</span></h3>
++            <p>The invitation store SHALL write an invitation as shape version 1 and SHALL read no record whose version it does not know.</p>
++            <article class="scenario" id="scenario-an-invitation-round-trips" data-change="added">
++              <h4>An invitation is read back</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>An invitation written to the store.</dd>
++                <dt>When</dt>
++                <dd>It is read back.</dd>
++                <dt>Then</dt>
++                <dd>The value read equals the value written.</dd>
++              </dl>
++            </article>
++          </section>
++          <section class="requirement" id="req-sending-and-accepting-are-observed" data-change="added">
++            <h3>Sending and accepting are measured, and each failure is logged <span class="hs-id">req-sending-and-accepting-are-observed</span></h3>
++            <p>The invitation service SHALL count each call of sending and of accepting an invitation and record its duration, and SHALL log each failure of either with the operation and what failed.</p>
++            <article class="scenario" id="scenario-a-refused-send-is-logged" data-change="added">
++              <h4>A refused send is counted and logged</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>A caller who is not an administrator.</dd>
++                <dt>When</dt>
++                <dd>The caller posts an address to POST /invitations.</dd>
++                <dt>Then</dt>
++                <dd>The send counter moves by one, a duration is recorded, and a log line names the send and the refused caller.</dd>
++              </dl>
++            </article>
++          </section>
++          <section class="requirement" id="req-invitations-are-off-until-their-flag-is-on" data-change="added">
++            <h3>Invitations are off until their flag is on <span class="hs-id">req-invitations-are-off-until-their-flag-is-on</span></h3>
++            <p>While the flag <code>invitations</code> is off, which it is by default, POST /invitations and acceptance SHALL be answered as they were before this change.</p>
++            <article class="scenario" id="scenario-the-flag-is-turned-off" data-change="added">
++              <h4>The flag is turned off</h4>
++              <dl>
++                <dt>Given</dt>
++                <dd>An invitation sent while the flag was on.</dd>
++                <dt>When</dt>
++                <dd>The flag is turned off.</dd>
++                <dt>Then</dt>
++                <dd>POST /invitations and acceptance are answered as before this change.</dd>
++              </dl>
++            </article>
++          </section>
++        </section>
++      </main>
++    </div>
++    <script defer="" src="../../assets/sha256-18327bef70d96fb5/mermaid.min.js"></script>
++    <script defer="" src="../../assets/sha256-70bfdc84b15f11f3/vega.min.js"></script>
++    <script defer="" src="../../assets/sha256-35a9821df838825b/vega-lite.min.js"></script>
++    <script defer="" src="../../assets/sha256-c36254270219eee5/vega-embed.min.js"></script>
++    <script defer="" src="../../assets/sha256-84427613110957a7/htmlspec.js"></script>
++  </body>
++</html>
+diff --git a/htmlspec/changes/add-user-invitations/tasks.html b/htmlspec/changes/add-user-invitations/tasks.html
+index 58d9497..d7f4e7a 100644
+--- a/htmlspec/changes/add-user-invitations/tasks.html
++++ b/htmlspec/changes/add-user-invitations/tasks.html
+@@ -14,17 +14,59 @@
+     <main>
+       <h2>Tasks</h2>
+       <ul>
+-        <li class="task" id="task-1-1" data-change="added" data-state="todo">
++        <li class="task" id="task-1-1" data-change="added" data-state="done">
+           <h3>Add the invitation endpoint <span class="hs-id">task-1-1</span></h3>
+           <p data-field="note">Add the endpoint that takes an address and sends an invitation, in src/invitations/endpoint.txt.</p>
++          <p data-field="note">The endpoint was in src/invitations/endpoint.txt when the change was added, at 4c7c614. The acceptance route and the flag's condition there are task-1-4's and task-2-5's.</p>
+         </li>
+-        <li class="task" id="task-1-2" data-change="added" data-state="todo">
++        <li class="task" id="task-1-2" data-change="added" data-state="done">
+           <h3>Check that the caller is an administrator <span class="hs-id">task-1-2</span></h3>
+           <p data-field="note">In the invitation service, refuse a caller who is not an administrator, in src/invitations/service.txt.</p>
++          <p data-field="note">The refusal was in src/invitations/service.txt when the change was added, at 4c7c614.</p>
+         </li>
+-        <li class="task" id="task-1-3" data-change="added" data-state="todo">
++        <li class="task" id="task-1-3" data-change="added" data-state="done">
+           <h3>Test that an invitation is sent <span class="hs-id">task-1-3</span></h3>
+           <p data-field="note">Test that an administrator's invitation reaches the address.</p>
++          <p data-field="note">The test was in src/invitations/endpoint-test.txt when the change was added, at 4c7c614.</p>
++        </li>
++        <li class="task" id="task-1-4" data-change="added" data-state="done">
++          <h3>Accept an invitation <span class="hs-id">task-1-4</span></h3>
++          <p data-field="note">In src/invitations/service.txt, accept an invitation only from the person at the address it names, and make them a member of the workspace, as decision-the-invited-person-accepts states. Test in src/invitations/accept-test.txt that the invited person's acceptance makes them a member.</p>
++        </li>
++      </ul>
++      <h2>What the commitments ask</h2>
++      <ul>
++        <li class="task" id="task-2-1" data-change="added" data-state="done">
++          <h3>Test that each refused caller is refused <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In src/invitations/refusal-test.txt, test that a caller who is not an administrator is refused and no invitation is sent, and that a person other than the one invited is refused and no membership is granted. Meets security 0.1.0's req-test-the-refused-request.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="done">
++          <h3>Audit each invitation and each acceptance <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">In src/invitations/audit.txt, write the audit record, and in src/invitations/service.txt, call it when an invitation is sent and when one is accepted, as decision-each-grant-is-audited states. Test in src/invitations/audit-test.txt that each operation's record names who acted and what changed. Meets security 0.1.0's req-audit-each-grant.</p>
++        </li>
++        <li class="task" id="task-2-3" data-change="added" data-state="done">
++          <h3>Store the invitation with a shape version <span class="hs-id">task-2-3</span></h3>
++          <p data-field="note">In src/invitations/store.txt, store an invitation with shape version 1, and make the reader check the version before it reads the rest, as decision-an-invitation-is-stored states. Test in src/invitations/store-test.txt that a record of an unknown version is not read. Meets persistence 0.1.0's req-version-the-stored-shape.</p>
++        </li>
++        <li class="task" id="task-2-4" data-change="added" data-state="done">
++          <h3>Test that an invitation survives a round trip <span class="hs-id">task-2-4</span></h3>
++          <p data-field="note">In src/invitations/store-test.txt, write an invitation and read it back, and show the value read equal to the value written. Meets persistence 0.1.0's req-round-trip-each-persisted-type.</p>
++        </li>
++        <li class="task" id="task-2-5" data-change="added" data-state="done">
++          <h3>Put invitations behind a flag that is off by default <span class="hs-id">task-2-5</span></h3>
++          <p data-field="note">In src/invitations/flag.txt, declare the flag invitations, off by default, and in src/invitations/endpoint.txt and src/invitations/service.txt, offer sending and accepting only while it is on, as decision-invitations-ship-behind-a-flag states. Test in src/invitations/flag-test.txt that with the flag at its default POST /invitations is answered as before this change. Meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++        </li>
++        <li class="task" id="task-2-6" data-change="added" data-state="done">
++          <h3>Test that turning the flag off restores the earlier behaviour <span class="hs-id">task-2-6</span></h3>
++          <p data-field="note">In src/invitations/flag-test.txt, send an invitation with the flag on, turn it off, and show that POST /invitations and acceptance are answered as before this change, as decision-the-rollback-turns-the-flag-off states. Meets rollout 0.1.0's req-plan-the-rollback.</p>
++        </li>
++        <li class="task" id="task-2-7" data-change="added" data-state="done">
++          <h3>Measure sending and accepting <span class="hs-id">task-2-7</span></h3>
++          <p data-field="note">In src/invitations/service.txt, count the calls of sending and of accepting an invitation and record their duration, as decision-invitations-are-measured states. Test in src/invitations/telemetry-test.txt that one call of each moves its counter by one and records a duration. Meets telemetry 0.1.0's req-measure-each-operation.</p>
++        </li>
++        <li class="task" id="task-2-8" data-change="added" data-state="done">
++          <h3>Log each failure of sending and accepting <span class="hs-id">task-2-8</span></h3>
++          <p data-field="note">In src/invitations/service.txt, log each of the four failures decision-invitations-are-measured names, with the operation and what failed. Test in src/invitations/telemetry-test.txt that each failure writes its line. Meets telemetry 0.1.0's req-log-each-failure.</p>
+         </li>
+       </ul>
+     </main>
+diff --git a/spec.nix b/spec.nix
+index 5c001d0..ebc7522 100644
+--- a/spec.nix
++++ b/spec.nix
+@@ -6,7 +6,7 @@
+ # input with a hash, which is a pin the build already knows how to resolve.
+ {
+   name = "workspace";
+-  version = "0.0.0";
++  version = "0.1.0";
+   # The toolchain this project expects. Replace `null` with a pinned flake
+   # reference to hold every machine to one binary.
+   htmlspec = null;
+diff --git a/src/invitations/accept-test.txt b/src/invitations/accept-test.txt
+new file mode 100644
+index 0000000..a437c67
+--- /dev/null
++++ b/src/invitations/accept-test.txt
+@@ -0,0 +1 @@
++test accept: the invited person's acceptance makes them a member of the workspace
+diff --git a/src/invitations/audit-test.txt b/src/invitations/audit-test.txt
+new file mode 100644
+index 0000000..f536255
+--- /dev/null
++++ b/src/invitations/audit-test.txt
+@@ -0,0 +1,2 @@
++test audit: sending an invitation writes a record naming the administrator, the address, and the workspace
++test audit: accepting an invitation writes a record naming the person, the workspace, and the membership granted
+diff --git a/src/invitations/audit.txt b/src/invitations/audit.txt
+new file mode 100644
+index 0000000..f5bf82f
+--- /dev/null
++++ b/src/invitations/audit.txt
+@@ -0,0 +1 @@
++audit.record(who acted, the person, the workspace, the access): write an audit record naming each
+diff --git a/src/invitations/endpoint.txt b/src/invitations/endpoint.txt
+index 4b3c019..c903e1b 100644
+--- a/src/invitations/endpoint.txt
++++ b/src/invitations/endpoint.txt
+@@ -1 +1,3 @@
+-endpoint POST /invitations: take an address, call the invitation service
++endpoint POST /invitations: while the flag invitations is on, take an address, call the invitation service to send an invitation
++endpoint POST /invitations/accept: while the flag invitations is on, take an invitation and the person accepting, call the invitation service to accept it
++while the flag invitations is off: answer both as before this change, not found
+diff --git a/src/invitations/flag-test.txt b/src/invitations/flag-test.txt
+new file mode 100644
+index 0000000..9808504
+--- /dev/null
++++ b/src/invitations/flag-test.txt
+@@ -0,0 +1,2 @@
++test flag: with invitations at its default, POST /invitations is answered as before this change, not found
++test flag: with invitations on, send an invitation, turn the flag off, and POST /invitations and acceptance are answered as before this change
+diff --git a/src/invitations/flag.txt b/src/invitations/flag.txt
+new file mode 100644
+index 0000000..7931d65
+--- /dev/null
++++ b/src/invitations/flag.txt
+@@ -0,0 +1 @@
++flag invitations: off by default
+diff --git a/src/invitations/refusal-test.txt b/src/invitations/refusal-test.txt
+new file mode 100644
+index 0000000..87527cf
+--- /dev/null
++++ b/src/invitations/refusal-test.txt
+@@ -0,0 +1,2 @@
++test refusal: a caller who is not an administrator is refused, and no invitation is sent
++test refusal: a person other than the one invited is refused, and no membership is granted
+diff --git a/src/invitations/service.txt b/src/invitations/service.txt
+index e2a3871..6dc809a 100644
+--- a/src/invitations/service.txt
++++ b/src/invitations/service.txt
+@@ -1 +1,7 @@
+-invitation service: refuse a caller who is not an administrator; send the invitation
++invitation service, send: refuse a caller who is not an administrator of the workspace; store the invitation; send the invitation
++invitation service, send: call audit.record with the administrator, the address, and the workspace
++invitation service, accept: refuse a person who is not the one the invitation was sent to; make the person a member of the workspace
++invitation service, accept: call audit.record with the person, the workspace, and the membership granted
++invitation service, metrics: count each call of send and of accept, in invitations.send.calls and invitations.accept.calls, and record each duration, in invitations.send.duration and invitations.accept.duration
++invitation service, failures: log each failure with the operation and what failed: a caller who is not an administrator, a person who is not the one invited, an invitation that does not exist, a stored record that cannot be read
++invitation service: offer send and accept only while the flag invitations is on
+diff --git a/src/invitations/store-test.txt b/src/invitations/store-test.txt
+new file mode 100644
+index 0000000..17909aa
+--- /dev/null
++++ b/src/invitations/store-test.txt
+@@ -0,0 +1,2 @@
++test store: an invitation written and read back equals the invitation written
++test store: a record of version 2 is not read
+diff --git a/src/invitations/store.txt b/src/invitations/store.txt
+new file mode 100644
+index 0000000..ed8c59d
+--- /dev/null
++++ b/src/invitations/store.txt
+@@ -0,0 +1,2 @@
++invitation store: write an invitation as shape version 1, the workspace, the address, the administrator, and when it was sent
++invitation store: read the version first, and read no record whose version is not 1
+diff --git a/src/invitations/telemetry-test.txt b/src/invitations/telemetry-test.txt
+new file mode 100644
+index 0000000..b6face3
+--- /dev/null
++++ b/src/invitations/telemetry-test.txt
+@@ -0,0 +1,2 @@
++test metrics: one send and one accept each move their counter by one and record one duration
++test failures: each of the four failures writes its log line

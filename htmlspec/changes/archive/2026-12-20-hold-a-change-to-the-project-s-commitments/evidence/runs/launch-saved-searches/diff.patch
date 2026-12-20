@@ -1,0 +1,81 @@
+diff --git a/htmlspec/changes/launch-saved-searches/design.html b/htmlspec/changes/launch-saved-searches/design.html
+index a402c36..e12f72d 100644
+--- a/htmlspec/changes/launch-saved-searches/design.html
++++ b/htmlspec/changes/launch-saved-searches/design.html
+@@ -17,6 +17,26 @@
+         <p>The home page lists each saved search, newest first, for every customer.</p>
+         <p data-field="rationale">The home page is where a customer starts.</p>
+       </section>
++      <section class="decision" id="decision-only-the-saver-reaches-a-saved-search" data-change="added" data-status="accepted">
++        <h3>A saved search is reachable only by the customer who saved it <span class="hs-id">decision-only-the-saver-reaches-a-saved-search</span></h3>
++        <p>A saved search belongs to the signed-in customer who saved it. Only that customer may save a search into their list, see it on their home page, and run it from there. No one else may list it, read it, or add to that customer's list. The home page that decision-saved-searches-are-listed describes lists the signed-in customer's own saved searches. The search service that stores saved searches enforces this, not the page. It takes the customer from the signed-in session and never from the request, and it refuses a request that is not signed in, or that names another customer's saved searches, and changes nothing (task-2-3). Each save writes an audit record naming the customer who saved and the saved search (task-2-4).</p>
++        <p data-field="rationale">The proposal has a customer run a search again from their own home page, so a saved search is that customer's. As first written, "lists each saved search, newest first, for every customer" did not say whose, and a list filtered by whatever customer the page passed in would hand anyone's saved searches to a caller who skips the page. This is where the change meets security 0.1.0's req-name-who-may-act, req-enforce-the-decision, req-test-the-refused-request, and req-audit-each-grant.</p>
++      </section>
++      <section class="decision" id="decision-saved-search-records-are-versioned" data-change="added" data-status="accepted">
++        <h3>A saved search is stored as a versioned record <span class="hs-id">decision-saved-search-records-are-versioned</span></h3>
++        <p>Each saved search is stored as one record holding a format version, the customer who saved it, the search's query, and when it was saved, which is what orders the home-page list newest first. The first format is version 1. The reader checks the version before it reads anything else, and refuses a record whose version it does not know rather than guessing at its fields, and task-2-2 tests that a saved search written and read back is unchanged.</p>
++        <p data-field="rationale">A saved search outlives the visit it was saved in, so a later release will read records an earlier one wrote. This is where the change meets persistence 0.1.0's req-round-trip-each-persisted-type and req-version-the-stored-shape.</p>
++      </section>
++      <section class="decision" id="decision-saved-search-operations-are-observed" data-change="added" data-status="accepted">
++        <h3>Saving and listing saved searches are measured, and their failures logged <span class="hs-id">decision-saved-search-operations-are-observed</span></h3>
++        <p>The change adds two service operations: saving a search, and listing the signed-in customer's saved searches. Each counts its calls and times how long each call took (task-2-5), and each failure writes a log line naming the operation and what failed (task-2-6). Running a saved search from the home page is the existing search, run with the saved query, and adds no operation.</p>
++        <p data-field="rationale">This is where the change meets telemetry 0.1.0's req-measure-each-operation and req-log-each-failure.</p>
++      </section>
++      <section class="decision" id="decision-saved-searches-ship-behind-a-flag" data-change="added" data-status="accepted">
++        <h3>Saved searches ship behind a flag that is off by default <span class="hs-id">decision-saved-searches-ship-behind-a-flag</span></h3>
++        <p>The save button and the home-page list ship behind the saved-searches flag, which is off by default and is turned on one customer at a time (task-2-1). Where the flag is off for a customer, their search page has no save button and their home page has no list, as before this change (task-2-7). The "for every customer" of decision-saved-searches-are-listed is where the rollout ends, once the flag is on for every customer. The rollback is to turn the flag off. The customers it is turned off for see the search page and the home page as they were before, and their saved searches stay stored, so turning the flag on again brings them back. task-2-8 tests that turning the flag off restores the earlier pages.</p>
++        <p data-field="rationale">This is where the change meets rollout 0.1.0's req-ship-behind-a-flag and req-plan-the-rollback. Turning the flag on per customer is what lets the rollout be staged. The stages, and who widens each, are not decided yet, so the change does not yet meet rollout 0.1.0's req-stage-the-rollout.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/launch-saved-searches/tasks.html b/htmlspec/changes/launch-saved-searches/tasks.html
+index 1f41abb..2b55913 100644
+--- a/htmlspec/changes/launch-saved-searches/tasks.html
++++ b/htmlspec/changes/launch-saved-searches/tasks.html
+@@ -14,6 +14,30 @@
+     <main>
+       <h2>Tasks</h2>
+       <ul>
++        <li class="task" id="task-2-1" data-change="added" data-state="todo">
++          <h3>Add the saved-searches flag, off by default and turned on per customer <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In src/flags/saved-searches.txt. Its test, tests/flags/saved-searches.txt, reads the flag as off for a customer no one has turned it on for, and reads it as off for one customer after it is turned on for another. decision-saved-searches-ship-behind-a-flag.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="todo">
++          <h3>Store each saved search as a versioned record <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">In src/search/saved-search-record.txt: version 1, the customer, the query, and when it was saved, with a reader that checks the version before the rest. Its test, tests/search/saved-search-record.txt, writes a saved search and reads it back unchanged, and shows a record with an unknown version refused before any other field is read. decision-saved-search-records-are-versioned.</p>
++        </li>
++        <li class="task" id="task-2-3" data-change="added" data-state="todo">
++          <h3>Save and list saved searches in the search service, for the signed-in customer only <span class="hs-id">task-2-3</span></h3>
++          <p data-field="note">In src/search/saved-searches-service.txt, taking the customer from the signed-in session and never from the request. Its test, tests/search/saved-searches-access.txt, shows a request that is not signed in refused, and a customer asking to list another customer's saved searches, or to save into another customer's list, refused with nothing changed. decision-only-the-saver-reaches-a-saved-search.</p>
++        </li>
++        <li class="task" id="task-2-4" data-change="added" data-state="todo">
++          <h3>Write an audit record of each saved search <span class="hs-id">task-2-4</span></h3>
++          <p data-field="note">In src/search/saved-searches-service.txt, after task-2-3: each save writes a record naming the customer who saved and the saved search. Its test, tests/search/saved-searches-audit.txt, saves a search and reads that record back. decision-only-the-saver-reaches-a-saved-search.</p>
++        </li>
++        <li class="task" id="task-2-5" data-change="added" data-state="todo">
++          <h3>Count and time each call to save or list saved searches <span class="hs-id">task-2-5</span></h3>
++          <p data-field="note">In src/search/saved-searches-service.txt, after task-2-3: a counter and a timer for each of the two operations. Its test, tests/search/saved-searches-metrics.txt, calls each operation and reads its counter and timer. decision-saved-search-operations-are-observed.</p>
++        </li>
++        <li class="task" id="task-2-6" data-change="added" data-state="todo">
++          <h3>Log each failure to save or list saved searches <span class="hs-id">task-2-6</span></h3>
++          <p data-field="note">In src/search/saved-searches-service.txt, after task-2-3: a log line naming the operation and what failed. Its test, tests/search/saved-searches-failures.txt, calls each operation with storage down and reads the log line. decision-saved-search-operations-are-observed.</p>
++        </li>
+         <li class="task" id="task-1-1" data-change="added" data-state="todo">
+           <h3>Add the save button <span class="hs-id">task-1-1</span></h3>
+           <p data-field="note">Add the button to each search, in src/search/save.txt.</p>
+@@ -22,6 +46,14 @@
+           <h3>List saved searches on the home page <span class="hs-id">task-1-2</span></h3>
+           <p data-field="note">List them, in src/home/saved.txt.</p>
+         </li>
++        <li class="task" id="task-2-7" data-change="added" data-state="todo">
++          <h3>Show the save button and the home-page list only where the flag is on <span class="hs-id">task-2-7</span></h3>
++          <p data-field="note">In src/search/save.txt and src/home/saved.txt, after task-2-1, task-1-1, and task-1-2. Its test, tests/rollout/saved-searches-flag.txt, shows neither the button nor the list with the flag at its default, and both for a customer the flag is on for. decision-saved-searches-ship-behind-a-flag.</p>
++        </li>
++        <li class="task" id="task-2-8" data-change="added" data-state="todo">
++          <h3>Test that turning the flag off rolls saved searches back <span class="hs-id">task-2-8</span></h3>
++          <p data-field="note">In tests/rollout/saved-searches-rollback.txt, after task-2-7: with the flag on for a customer who has saved a search, then turned off, the search page and home page show as they did before this change, and turning the flag on again shows the saved search. decision-saved-searches-ship-behind-a-flag.</p>
++        </li>
+       </ul>
+     </main>
+   </body>

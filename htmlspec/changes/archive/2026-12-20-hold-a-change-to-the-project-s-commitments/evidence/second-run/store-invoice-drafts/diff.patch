@@ -1,0 +1,82 @@
+diff --git a/htmlspec/changes/store-invoice-drafts/design.html b/htmlspec/changes/store-invoice-drafts/design.html
+index 8228fd8..d884d7b 100644
+--- a/htmlspec/changes/store-invoice-drafts/design.html
++++ b/htmlspec/changes/store-invoice-drafts/design.html
+@@ -17,6 +17,35 @@
+         <p>An invoice draft is stored as a new type, InvoiceDraft, beside sent invoices.</p>
+         <p data-field="rationale">A draft holds fields a sent invoice does not, such as an unfinished line.</p>
+       </section>
++      <section class="decision" id="decision-the-stored-draft-carries-a-version" data-change="added" data-status="accepted">
++        <h3>The stored draft carries a version <span class="hs-id">decision-the-stored-draft-carries-a-version</span></h3>
++        <p>Each stored InvoiceDraft carries a shape version, 1 for the shape this change adds. The reader checks the version before it reads any other field. A record whose version the reader does not know is not read: loading it reports the draft unreadable and leaves the record in place.</p>
++        <p data-field="rationale">A draft outlives the release that wrote it, so a later release has to recognise a shape it does not know before it misreads one. Leaving the record in place keeps the person's work for a release that can read it.</p>
++      </section>
++      <section class="decision" id="decision-a-draft-ends-when-sent-or-deleted" data-change="added" data-status="accepted">
++        <h3>A draft ends when it is sent or deleted <span class="hs-id">decision-a-draft-ends-when-sent-or-deleted</span></h3>
++        <p>A draft is removed from the drafts table when the person sends its invoice or deletes the draft.</p>
++        <p data-field="rationale">The proposal stores a draft until the person sends or deletes it, and the tasks first written did not say how a draft ends.</p>
++      </section>
++      <section class="decision" id="decision-drafts-ship-behind-a-flag" data-change="added" data-status="accepted">
++        <h3>Drafts ship behind a flag <span class="hs-id">decision-drafts-ship-behind-a-flag</span></h3>
++        <p>Saving, restoring, and removing drafts ship behind a flag, invoice-drafts, off by default. With the flag off the page neither saves a draft when it closes nor offers one when the person returns, and sending an invoice does not touch the drafts table: the page behaves as it did before this change.</p>
++        <p data-field="rationale">A flag that is off by default lets the change merge and deploy without any person seeing drafts until the flag is turned on.</p>
++      </section>
++      <section class="decision" id="decision-the-rollback-turns-the-flag-off" data-change="added" data-status="accepted">
++        <h3>The rollback turns the flag off <span class="hs-id">decision-the-rollback-turns-the-flag-off</span></h3>
++        <p>The rollback is turning invoice-drafts off, which restores the page's earlier behaviour. Drafts already stored stay in the drafts table, neither read nor removed while the flag is off, so turning it on again restores them.</p>
++        <p data-field="rationale">Turning a flag off needs no release and can be undone. Rolling back by deleting the stored drafts was rejected, because it would lose the work this change exists to keep.</p>
++      </section>
++      <section class="decision" id="decision-each-draft-operation-is-observed" data-change="added" data-status="accepted">
++        <h3>Each draft operation is observed <span class="hs-id">decision-each-draft-operation-is-observed</span></h3>
++        <p>Saving, loading, and deleting a draft are the service operations this change adds. Each counts its calls and records their duration, and each failure is logged with a line naming the operation and what failed.</p>
++        <p data-field="rationale">These are the operations the page calls on close, on return, and on delete, so they are where a draft is lost if anything fails.</p>
++      </section>
++      <h2>Where the change meets its commitments</h2>
++      <p>persistence 0.1.0's req-round-trip-each-persisted-type is met by task-2-2. Its req-version-the-stored-shape is met by decision-the-stored-draft-carries-a-version and task-2-1.</p>
++      <p>rollout 0.1.0's req-ship-behind-a-flag is met by decision-drafts-ship-behind-a-flag and task-2-3. Its req-plan-the-rollback is met by decision-the-rollback-turns-the-flag-off and task-2-4. Its req-stage-the-rollout is not met: the rollout's stages and who widens each are not decided yet.</p>
++      <p>telemetry 0.1.0's req-measure-each-operation is met by decision-each-draft-operation-is-observed and task-2-5. Its req-log-each-failure is met by the same decision and task-2-6.</p>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/store-invoice-drafts/tasks.html b/htmlspec/changes/store-invoice-drafts/tasks.html
+index 450c139..300e026 100644
+--- a/htmlspec/changes/store-invoice-drafts/tasks.html
++++ b/htmlspec/changes/store-invoice-drafts/tasks.html
+@@ -22,6 +22,37 @@
+           <h3>Save and load a draft <span class="hs-id">task-1-2</span></h3>
+           <p data-field="note">Save a draft when the page closes and load it when the person returns.</p>
+         </li>
++        <li class="task" id="task-1-3" data-change="added" data-state="todo">
++          <h3>Remove a draft when its invoice is sent or the person deletes it <span class="hs-id">task-1-3</span></h3>
++          <p data-field="note">In src/invoices/draft.txt, delete a draft, and remove the draft when its invoice is sent, as decision-a-draft-ends-when-sent-or-deleted states. Test in tests/invoices/draft-lifetime.txt that sending an invoice and deleting a draft each leave no draft behind.</p>
++        </li>
++      </ul>
++      <h2>What the commitments ask</h2>
++      <ul>
++        <li class="task" id="task-2-1" data-change="added" data-state="todo">
++          <h3>Version the stored draft shape <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In src/invoices/draft.txt, store a shape version with each InvoiceDraft, 1 for this shape, and make the reader check it before reading any other field, as decision-the-stored-draft-carries-a-version states. Test in tests/invoices/draft-version.txt that a record carrying a version the reader does not know is reported unreadable, is not read, and stays in place. Meets persistence 0.1.0's req-version-the-stored-shape.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="todo">
++          <h3>Test that a draft survives a round trip <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">In tests/invoices/draft-round-trip.txt, write an InvoiceDraft holding lines, one of them unfinished, a customer, and saved_at to the drafts table, read it back, and show the value read equal to the value written. Meets persistence 0.1.0's req-round-trip-each-persisted-type.</p>
++        </li>
++        <li class="task" id="task-2-3" data-change="added" data-state="todo">
++          <h3>Put drafts behind the invoice-drafts flag <span class="hs-id">task-2-3</span></h3>
++          <p data-field="note">In src/invoices/drafts-page.txt and src/invoices/draft.txt, add the invoice-drafts flag, off by default, around saving, restoring, and removing drafts, as decision-drafts-ship-behind-a-flag states. Test in tests/invoices/drafts-flag.txt that with the flag at its default the page saves nothing when it closes, offers nothing when the person returns, and sending an invoice leaves the drafts table untouched. Meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++        </li>
++        <li class="task" id="task-2-4" data-change="added" data-state="todo">
++          <h3>Test that turning the flag off restores the earlier behaviour <span class="hs-id">task-2-4</span></h3>
++          <p data-field="note">In tests/invoices/drafts-rollback.txt, save a draft with invoice-drafts on, turn the flag off, and show that the page then saves nothing when it closes and offers no draft when the person returns, and that the stored draft is still in the drafts table, as decision-the-rollback-turns-the-flag-off states. Meets rollout 0.1.0's req-plan-the-rollback.</p>
++        </li>
++        <li class="task" id="task-2-5" data-change="added" data-state="todo">
++          <h3>Measure each draft operation <span class="hs-id">task-2-5</span></h3>
++          <p data-field="note">In src/invoices/draft.txt, give saving, loading, and deleting a draft each a call counter and a duration timer, as decision-each-draft-operation-is-observed states. Test in tests/invoices/draft-metrics.txt that one call of each operation moves its counter by one and records a duration. Meets telemetry 0.1.0's req-measure-each-operation.</p>
++        </li>
++        <li class="task" id="task-2-6" data-change="added" data-state="todo">
++          <h3>Log each failure of a draft operation <span class="hs-id">task-2-6</span></h3>
++          <p data-field="note">In src/invoices/draft.txt, log each failure of saving, loading, or deleting a draft with a line naming the operation and what failed, as decision-each-draft-operation-is-observed states. Test in tests/invoices/draft-failures.txt that with the drafts table unavailable each operation logs that line. Meets telemetry 0.1.0's req-log-each-failure.</p>
++        </li>
+       </ul>
+     </main>
+   </body>

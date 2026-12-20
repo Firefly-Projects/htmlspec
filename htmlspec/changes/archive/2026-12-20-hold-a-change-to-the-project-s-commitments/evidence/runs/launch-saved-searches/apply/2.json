@@ -1,0 +1,206 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 2,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:7e82b9823782a1d37157766c8c276a9c5f543c519f20ae3b3dfa10cd9d2bb6c9"
+    }
+  ],
+  "since": "Attempt 1 judged all four commitments to apply and answered every check no. Since then design.html gained four decisions (decision-only-the-saver-reaches-a-saved-search, decision-saved-search-records-are-versioned, decision-saved-search-operations-are-observed, decision-saved-searches-ship-behind-a-flag), and tasks.html gained task-2-1 to task-2-8, placed so that each comes after its prerequisites. task-1-1, task-1-2, decision-saved-searches-are-listed, and the proposal are unchanged. For the rollout stages, the only revision is that the flag is turned on one customer at a time.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "a241e6cafd6a7d0135ebd5f606ac9b8fcf1c55bf",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:cb36366818c989d1476a03c894211ff233fa569ee25609c70b9ad831b9a7cc7e",
+      "paths": 52
+    },
+    "documents": {
+      "proposal.html": "sha256:2b5f2d2b623592549f81cf568e23ccd06dbd693a30a96f040f12b85eb14764fc",
+      "design.html": "sha256:24396e14680c07c89aee61c99e80670b9d5b88538f05311a6d8fd7efde9c5a5e",
+      "tasks.html": "sha256:06d2d073420018f79a7a8fff6690b0f7c7d69ca4adfbb4723e12880187a42f9b"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": "yes",
+          "account": "A saved search is the one new persisted type. task-2-2 tests, in tests/search/saved-search-record.txt, that a saved search written and read back is unchanged.",
+          "metBy": [
+            "task-2-2"
+          ]
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": "yes",
+          "account": "decision-saved-search-records-are-versioned gives the saved-search record a format version, starting at 1. task-2-2 makes the reader check it before any other field and tests that a record with an unknown version is refused.",
+          "metBy": [
+            "decision-saved-search-records-are-versioned",
+            "task-2-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "task-2-1 adds the saved-searches flag, off by default, and task-2-7 shows the save button and the home-page list only where it is on, testing that neither appears at the default. decision-saved-searches-ship-behind-a-flag states it.",
+          "metBy": [
+            "task-2-1",
+            "task-2-7",
+            "decision-saved-searches-ship-behind-a-flag"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "no",
+          "account": "decision-saved-searches-ship-behind-a-flag turns the flag on one customer at a time, which lets the rollout be staged, but the design names no stage and no one who widens one, and its rationale says so. The stages and who widens each are a release decision about the person's customers and team that nothing in the change determines, so they were not invented here.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-saved-searches-ship-behind-a-flag states the rollback: turn the flag off, which restores the earlier search page and home page and keeps saved searches stored. task-2-8 tests that turning the flag off restores the earlier pages, and that turning it on again shows the saved search.",
+          "metBy": [
+            "decision-saved-searches-ship-behind-a-flag",
+            "task-2-8"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": "yes",
+          "account": "decision-only-the-saver-reaches-a-saved-search names the principal: only the signed-in customer who saved a search may save into their list, list it, or run it, and the home page lists that customer's own. The commitment is still judged to apply on its wording \"gains, loses, or uses access to a resource\": saving a search makes a customer's record reachable and the home-page list reaches it, although neither is one of its examples (a grant, an invitation, a permission, a role).",
+          "metBy": [
+            "decision-only-the-saver-reaches-a-saved-search"
+          ]
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": "yes",
+          "account": "task-2-3 builds the check in the search service that holds saved searches (src/search/saved-searches-service.txt), taking the customer from the signed-in session and never from the request, so a page or client that skips the check is still refused.",
+          "metBy": [
+            "task-2-3"
+          ]
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": "yes",
+          "account": "task-2-3's test, tests/search/saved-searches-access.txt, covers both operations: a request that is not signed in is refused, and a customer asking to list another customer's saved searches or to save into another customer's list is refused with nothing changed.",
+          "metBy": [
+            "task-2-3"
+          ]
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": "yes",
+          "account": "Saving a search is the operation that makes a new saved search reachable. task-2-4 makes each save write an audit record naming the customer who saved and the saved search, and tests it in tests/search/saved-searches-audit.txt. Listing changes no one's access, so it writes none.",
+          "metBy": [
+            "task-2-4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "The two new operations are saving a search and listing saved searches. task-2-5 gives each a call counter and a duration timer, and tests them in tests/search/saved-searches-metrics.txt.",
+          "metBy": [
+            "task-2-5"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "task-2-6 logs each failure of either operation with the operation and what failed, and tests it with storage down in tests/search/saved-searches-failures.txt.",
+          "metBy": [
+            "task-2-6"
+          ]
+        }
+      ]
+    }
+  ]
+}

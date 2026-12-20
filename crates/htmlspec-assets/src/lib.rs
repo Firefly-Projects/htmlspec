@@ -155,12 +155,52 @@ pub const RUNBOOK_TEMPLATES: &[RunbookTemplate] = &[
     },
 ];
 
-/// The text of every template the binary writes documents from, a change's and a runbook's.
+/// One of a commitment's two documents, as `new commitment` writes it.
+///
+/// A third shape beside [`Template`] and [`RunbookTemplate`], because a commitment is neither a
+/// change nor a runbook: its specification's verification units are its checks, the yes/no
+/// questions an agent answers of a change, and its tasks document lists the kinds of work that meet
+/// it, which a change reads and never copies (the change `hold-a-change-to-the-project-s-
+/// commitments`, its design's decision 3). Every unit is `unchanged`, every task `todo`, and every
+/// check `not-run`, because the answers belong to each change's evaluation.
+///
+/// `#[non_exhaustive]` for the reason [`RunbookTemplate`] is.
+#[non_exhaustive]
+pub struct CommitmentTemplate {
+    /// The file name the document takes inside the commitment's directory.
+    pub file: &'static str,
+    /// The artifact kind it declares.
+    pub kind: &'static str,
+    /// The template text, with its placeholders unsubstituted.
+    pub text: &'static str,
+}
+
+/// The two documents `new commitment` writes, in the order a reader opens them.
+///
+/// Scanned by [`example_identifiers`] and [`example_placeholders`] beside the other templates, so a
+/// commitment that still carries an example is reported by validation and is unavailable at the
+/// trusted base.
+pub const COMMITMENT_TEMPLATES: &[CommitmentTemplate] = &[
+    CommitmentTemplate {
+        file: "specification.html",
+        kind: "specification",
+        text: include_str!("../assets/template-commitment-specification.html"),
+    },
+    CommitmentTemplate {
+        file: "tasks.html",
+        kind: "tasks",
+        text: include_str!("../assets/template-commitment-tasks.html"),
+    },
+];
+
+/// The text of every template the binary writes documents from: a change's, a runbook's, and a
+/// commitment's.
 fn every_template_text() -> impl Iterator<Item = &'static str> {
     TEMPLATES
         .iter()
         .map(|template| template.text)
         .chain(RUNBOOK_TEMPLATES.iter().map(|template| template.text))
+        .chain(COMMITMENT_TEMPLATES.iter().map(|template| template.text))
 }
 
 /// The artifact kind `init` produces when the caller names none.
@@ -681,6 +721,12 @@ pub fn render_runbook(template: &RunbookTemplate, subject: &str, assets: &str) -
     render_text(template.text, subject, assets)
 }
 
+/// Renders one of a commitment's two documents for `subject`, with `assets` as
+/// [`render_template`] takes it, by the substitution [`render_kind`] performs.
+pub fn render_commitment(template: &CommitmentTemplate, subject: &str, assets: &str) -> String {
+    render_text(template.text, subject, assets)
+}
+
 /// Substitutes every placeholder in a template's text.
 fn render_text(text: &str, subject: &str, assets: &str) -> String {
     resolve_asset_placeholders(text)
@@ -1033,6 +1079,12 @@ mod tests {
                     format!("template-runbook-{}.html", template.kind),
                     template.text,
                 )
+            }))
+            .chain(COMMITMENT_TEMPLATES.iter().map(|template| {
+                (
+                    format!("template-commitment-{}.html", template.kind),
+                    template.text,
+                )
             }));
         for (path, text) in pinned {
             let entry = lockfile()
@@ -1060,11 +1112,17 @@ mod tests {
                 .unwrap_or_else(|| {
                     panic!("{} is pinned unstored and is not a template", entry.path)
                 });
-            let embedded = match kind.strip_prefix("runbook-") {
-                Some(kind) => RUNBOOK_TEMPLATES
+            let embedded = match (
+                kind.strip_prefix("runbook-"),
+                kind.strip_prefix("commitment-"),
+            ) {
+                (Some(kind), _) => RUNBOOK_TEMPLATES
                     .iter()
                     .any(|template| template.kind == kind),
-                None => template_for(kind).is_some(),
+                (_, Some(kind)) => COMMITMENT_TEMPLATES
+                    .iter()
+                    .any(|template| template.kind == kind),
+                (None, None) => template_for(kind).is_some(),
             };
             assert!(
                 embedded,
@@ -1098,6 +1156,22 @@ mod tests {
                 )),
                 "the {} template does not declare its kind in a meta element",
                 template.kind
+            );
+        }
+        // A runbook's and a commitment's templates are documents of the same vocabulary.
+        let others = RUNBOOK_TEMPLATES
+            .iter()
+            .map(|template| (template.kind, template.text))
+            .chain(
+                COMMITMENT_TEMPLATES
+                    .iter()
+                    .map(|template| (template.kind, template.text)),
+            );
+        for (kind, text) in others {
+            assert!(kinds.iter().any(|k| k == kind), "{kind}: {kinds:?}");
+            assert!(
+                text.contains(&format!(r#"content="{kind}" name="htmlspec-kind""#)),
+                "a {kind} template does not declare its kind in a meta element"
             );
         }
     }
@@ -1139,6 +1213,39 @@ mod tests {
                     .any(|id| id.ends_with(EXAMPLE_SUFFIX) && found.contains(id)),
                 "the runbook {} template writes no example identifier the scan finds",
                 template.kind
+            );
+        }
+
+        // And a commitment's, with no list edited: a commitment that still carries a template's
+        // example is unavailable at the trusted base, so every example unit its templates write
+        // is found, the check among them.
+        for template in COMMITMENT_TEMPLATES {
+            let written: Vec<&str> = identifiers_in(template.text)
+                .into_iter()
+                .filter(|id| id.ends_with(EXAMPLE_SUFFIX))
+                .collect();
+            assert!(
+                !written.is_empty(),
+                "the commitment {} template writes no example identifier",
+                template.kind
+            );
+            for id in written {
+                assert!(
+                    found.contains(&id),
+                    "the commitment {} template writes {id}, and the scan does not find it",
+                    template.kind
+                );
+            }
+        }
+        let commitment = &COMMITMENT_TEMPLATES[0];
+        for id in [
+            "req-commitment-example",
+            "scenario-commitment-example",
+            "verify-commitment-example",
+        ] {
+            assert!(
+                commitment.text.contains(&format!("id=\"{id}\"")),
+                "the commitment's specification template no longer writes {id}"
             );
         }
 
@@ -1279,6 +1386,11 @@ mod tests {
                 RUNBOOK_TEMPLATES
                     .iter()
                     .map(|template| (format!("runbook {}", template.kind), template.text)),
+            )
+            .chain(
+                COMMITMENT_TEMPLATES
+                    .iter()
+                    .map(|template| (format!("commitment {}", template.kind), template.text)),
             );
         for (kind, text) in named {
             let found = masthead_paragraphs(text);
@@ -1306,7 +1418,7 @@ mod tests {
         // set is not deduplicated down — but the assertion is derived rather than the number 4.
         assert_eq!(
             placeholders.len(),
-            TEMPLATES.len() + RUNBOOK_TEMPLATES.len(),
+            TEMPLATES.len() + RUNBOOK_TEMPLATES.len() + COMMITMENT_TEMPLATES.len(),
             "two templates share a placeholder summary word for word, or one yields none"
         );
         for placeholder in placeholders {

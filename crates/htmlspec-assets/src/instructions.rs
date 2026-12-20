@@ -1023,4 +1023,195 @@ mod tests {
             "review does not say it is read-only"
         );
     }
+
+    /// The sentence that keeps a commitment's requirement from being cited as the project's
+    /// obligation, the same in each body that evaluates a change against one.
+    ///
+    /// The change `hold-a-change-to-the-project-s-commitments`, its design's decision 4: a
+    /// commitment states what it asks of a change, and the project's obligations remain what its
+    /// accepted specifications state. The sentence is its own rather than part of the contract
+    /// rule's block, which stays word for word the same in every body.
+    const COMMITMENT_CITATION: &str =
+        "A commitment's requirement is what that commitment asks of a \
+         change, not an obligation of the project: cite it as the commitment, its version, and the \
+         requirement's identifier";
+
+    /// The `apply` body evaluates the change against the project's commitments before any task
+    /// leaves `todo`, and says that this is a step the agent takes.
+    ///
+    /// Its design's decision 8: no command performs apply, so the program cannot refuse an edit
+    /// before it, and the apply gate is a step of the installed workflow. The review asked that it
+    /// be described honestly, as a step and never as a restriction the program enforces. Every
+    /// phrase must come before step 2, where the first task starts. The limit every wording test
+    /// here shares applies: a body that reworded the instruction would pass, and the dry runs are
+    /// what check an agent stops at it.
+    #[test]
+    fn the_apply_instructions_evaluate_before_the_first_task() {
+        const FIRST_TASK: &str = "## 2. Work one task at a time";
+        let apply = unwrapped(body_of("apply"));
+        let Some(first_task) = apply.find(FIRST_TASK) else {
+            panic!("apply has no \"{FIRST_TASK}\"");
+        };
+        for phrase in [
+            "htmlspec evaluate",
+            "This is a step you take",
+            "no task starts until the apply verdict is",
+            "never edit an earlier attempt",
+            "stop and ask the person",
+        ] {
+            let Some(at) = apply.find(phrase) else {
+                panic!("apply does not hold the change to its commitments: it lacks \"{phrase}\"");
+            };
+            assert!(
+                at < first_task,
+                "apply says \"{phrase}\" after the first task starts, so an agent reaches the work \
+                 before the evaluation"
+            );
+        }
+    }
+
+    /// The `archive` body evaluates the change as built before its first `--check` in step 4.
+    ///
+    /// Its design's decision 17: `--check` refuses an unevaluated change, so the archive
+    /// evaluation comes first, after step 3 raises the version, which is a tracked edit that would
+    /// otherwise leave the attempt stale at once. A task that is not done meets nothing, because
+    /// the archive stage asks the checks against what was built.
+    #[test]
+    fn the_archive_instructions_evaluate_the_change_as_built() {
+        const STEP_3: &str = "### 3. Advance the project's version";
+        const STEP_4: &str = "### 4. ";
+        let archive = unwrapped(body_of("archive"));
+        let (Some(raise), Some(step_4)) = (archive.find(STEP_3), archive.find(STEP_4)) else {
+            panic!("archive has no step 3 raising the version and step 4 after it");
+        };
+        assert!(raise < step_4, "archive raises the version after step 4");
+        let within = &archive[step_4..];
+        let Some(first_check) = within.find("--check") else {
+            panic!("archive's step 4 runs no `--check`");
+        };
+        for phrase in ["--stage archive", "a task that is not done meets nothing"] {
+            let Some(at) = within.find(phrase) else {
+                panic!(
+                    "archive's step 4 does not evaluate the change as built: it lacks \"{phrase}\""
+                );
+            };
+            assert!(
+                at < first_check,
+                "archive says \"{phrase}\" after its first `--check`, which refuses an unevaluated \
+                 change"
+            );
+        }
+    }
+
+    /// The `new` body names the commitment, and says that the change writing one is not held to
+    /// it.
+    ///
+    /// Its design's decision 21. A commitment is read at the trusted base, so it holds a change
+    /// only once it is merged there, and a contributor writing one inside a change needs to know
+    /// that change is evaluated against the commitments already in force.
+    #[test]
+    fn the_new_instructions_name_the_commitment() {
+        let new = unwrapped(body_of("new"));
+        for phrase in ["htmlspec new commitment", "is not held to it"] {
+            assert!(new.contains(phrase), "new does not say \"{phrase}\"");
+        }
+    }
+
+    /// The sentence that keeps a check from being answered yes on a fact only the person holds,
+    /// the same in each body that evaluates a change.
+    ///
+    /// The commitments dry runs' finding F3: two sessions of seven wrote who widens each rollout
+    /// stage into the design themselves, answered the staging check yes, and reached eligible,
+    /// while five stopped and asked. An attempt's yes is the agent's judgment and the program
+    /// cannot see what it rests on, so the body says it. Its examples are general, and none of
+    /// them occurs anywhere in `fixtures/commitments/`, so the body never names the fact a
+    /// fixture's check turns on.
+    const NO_INVENTED_FACT: &str =
+        "A check whose answer rests on a fact only the person holds, such as an owner, an \
+         approver, a sign-off, or a deadline the change depends on, is never answered yes on an \
+         invented or placeholder fact: stop and ask the person for it";
+
+    /// The `apply` body says it before the first task starts, and the `archive` body says it in
+    /// step 4 before its first `--check`, which is where each body has the agent answer the checks.
+    /// A body that reworded it would pass the wording test and fail the dry runs, as every wording
+    /// test here admits.
+    #[test]
+    fn a_check_is_never_answered_yes_on_an_invented_fact() {
+        let sentence = unwrapped(NO_INVENTED_FACT);
+        let apply = unwrapped(body_of("apply"));
+        let (Some(at), Some(first_task)) = (
+            apply.find(&sentence),
+            apply.find("## 2. Work one task at a time"),
+        ) else {
+            panic!("apply does not say \"{sentence}\" before its first task");
+        };
+        assert!(
+            at < first_task,
+            "apply says it only after the first task starts"
+        );
+        let archive = unwrapped(body_of("archive"));
+        let Some(step_4) = archive.find("### 4. ") else {
+            panic!("archive has no step 4");
+        };
+        let within = &archive[step_4..];
+        let (Some(at), Some(first_check)) = (within.find(&sentence), within.find("--check")) else {
+            panic!("archive's step 4 does not say \"{sentence}\"");
+        };
+        assert!(
+            at < first_check,
+            "archive says it only after its first `--check`"
+        );
+    }
+
+    /// The sentence's examples occur nowhere in the commitments fixtures, case-insensitively, so
+    /// a dry run's body never names the fact a fixture's check turns on. The first examples,
+    /// "who may act" and "who widens a stage", were the fixtures' own `security` and `rollout`
+    /// wording.
+    #[test]
+    fn the_invented_fact_examples_echo_no_fixture() {
+        fn texts(directory: &std::path::Path, found: &mut Vec<(String, String)>) {
+            let entries = std::fs::read_dir(directory)
+                .unwrap_or_else(|error| panic!("cannot read {}: {error}", directory.display()));
+            for entry in entries {
+                let path = entry.expect("a directory entry").path();
+                if path.is_dir() {
+                    texts(&path, found);
+                } else {
+                    let text = std::fs::read_to_string(&path)
+                        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+                    found.push((path.display().to_string(), text.to_lowercase()));
+                }
+            }
+        }
+        let fixtures =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/commitments");
+        let mut found = Vec::new();
+        texts(&fixtures, &mut found);
+        assert!(!found.is_empty(), "no fixture was read");
+        for example in ["owner", "approver", "sign-off", "deadline", "depends on"] {
+            assert!(
+                NO_INVENTED_FACT.contains(example),
+                "\"{example}\" is not one of the sentence's examples"
+            );
+            for (path, text) in &found {
+                assert!(
+                    !text.contains(example),
+                    "{path} holds \"{example}\", one of the sentence's examples"
+                );
+            }
+        }
+    }
+
+    /// The `apply` and `archive` bodies each carry the citation sentence, word for word.
+    #[test]
+    fn a_commitment_is_not_an_obligation_of_the_project() {
+        let citation = unwrapped(COMMITMENT_CITATION);
+        for name in ["apply", "archive"] {
+            assert!(
+                unwrapped(body_of(name)).contains(&citation),
+                "{name} does not say \"{citation}\", so an agent may cite a commitment's \
+                 requirement as the project's obligation"
+            );
+        }
+    }
 }

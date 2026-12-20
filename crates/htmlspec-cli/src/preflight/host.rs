@@ -17,7 +17,9 @@
 //! Not a process sandbox. `runbook-portability` withholds arbitrary commands from a declaration
 //! precisely so that the only processes here are the ones this module names: a tool asked its
 //! version, `git` asked for a status, and the package manager asked to evaluate a manifest. The
-//! tools themselves are trusted, because the alternative would be sandboxing a compiler.
+//! tools themselves are trusted, because the alternative would be sandboxing a compiler. Beyond
+//! preflight, [`run_bounded`] also runs the reads of `crate::git`, whose arguments that module
+//! fixes, so nothing a runbook declares reaches them.
 //!
 //! # Injection
 //!
@@ -274,13 +276,13 @@ impl CommandRunner for SystemRunner {
 /// while it runs, without waiting the deadline out or sleeping until the child has started. The
 /// runner asks it only once it has found the child still running, so a test's clock that answers
 /// "past the deadline", or raises the cancellation, does so while a real process is there to stop.
-trait DeadlineClock {
+pub(crate) trait DeadlineClock {
     /// How long the probe has run since it was started at `started`.
     fn elapsed_since(&self, started: Instant) -> Duration;
 }
 
 /// The real clock: the monotonic time since the child started.
-struct Monotonic;
+pub(crate) struct Monotonic;
 
 impl DeadlineClock for Monotonic {
     fn elapsed_since(&self, started: Instant) -> Duration {
@@ -296,101 +298,208 @@ impl SystemRunner {
         cancellation: &Cancellation,
         clock: &dyn DeadlineClock,
     ) -> RunResult {
-        let mut command = Command::new(&request.program);
-        command
-            .args(&request.arguments)
-            .current_dir(&request.workdir)
-            // Closed rather than inherited: a probe that read the operator's terminal would compete
-            // with the command for input, and one that blocked waiting for it would only be stopped
-            // by the deadline.
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        // The whole environment, stated: what this process inherited, as the request changes it.
-        command
-            .env_clear()
-            .envs(child_environment(std::env::vars_os(), request.environment));
-
-        let mut child = match command.group_spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                return RunResult::NotRun {
-                    reason: format!(
-                        "{} could not be started: {error}",
-                        shown(&request.program.display().to_string())
-                    ),
-                }
-            }
-        };
-
-        // Read off the pipes in their own threads. Reading in the poll loop instead would block it
-        // on the first read, which is how a probe that prints nothing and a probe that prints
-        // endlessly become the same wait. Each stream is capped, and a reader that reaches its cap
-        // keeps draining and counting rather than stopping — a stopped reader fills the pipe and
-        // blocks the child, which would report a slow tool as a hung one.
-        let readers = [
-            child.inner().stdout.take().map(spawn_reader),
-            child.inner().stderr.take().map(spawn_reader),
-        ];
-
-        let started = Instant::now();
-        let status = loop {
-            if cancellation.is_cancelled() {
-                let _ = child.kill();
-                let _ = child.wait();
-                drain(readers);
-                return RunResult::Cancelled;
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => {
-                    if clock.elapsed_since(started) > DEADLINE {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        drain(readers);
-                        return RunResult::TimedOut;
-                    }
-                    // Polled rather than blocked on `wait`, which is the only way a deadline can be
-                    // honoured without a second thread owning the child.
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    drain(readers);
-                    return RunResult::NotRun {
-                        reason: format!("its status could not be read: {error}"),
+        match run_bounded(
+            request,
+            ChildInput::Closed,
+            cancellation,
+            clock,
+            DEADLINE,
+            OUTPUT_LIMIT,
+        ) {
+            Bounded::Exited {
+                status,
+                stdout,
+                stderr,
+                dropped,
+            } => {
+                let stdout = String::from_utf8_lossy(&stdout).into_owned();
+                let stderr = String::from_utf8_lossy(&stderr).into_owned();
+                // The limit is on both streams together, as the design states it: each reader caps
+                // its own stream, so two streams each within the limit can still exceed it between
+                // them.
+                let combined = stdout.chars().count() + stderr.chars().count() > OUTPUT_LIMIT;
+                if dropped > 0 || combined {
+                    return RunResult::OutputExceeded {
+                        limit: OUTPUT_LIMIT,
                     };
                 }
+                RunResult::Exited {
+                    status,
+                    stdout,
+                    stderr,
+                    truncated: false,
+                }
             }
-        };
-
-        // The group is killed before the reap even on the ordinary path, so a descendant that
-        // inherited a pipe cannot hold a reader thread open past the probe that started it.
-        let _ = child.kill();
-        let _ = child.wait();
-        let ([stdout, stderr], overflow) = drain(readers);
-
-        if overflow > 0 {
-            return RunResult::OutputExceeded {
-                limit: OUTPUT_LIMIT,
-            };
-        }
-        RunResult::Exited {
-            status: status.code().unwrap_or(-1),
-            stdout,
-            stderr,
-            truncated: false,
+            Bounded::TimedOut => RunResult::TimedOut,
+            Bounded::Cancelled => RunResult::Cancelled,
+            Bounded::NotRun { reason } => RunResult::NotRun { reason },
         }
     }
 }
 
-/// Reads one stream to its end, keeping at most [`OUTPUT_LIMIT`] bytes and counting the rest.
+/// What a bounded child produced.
+///
+/// The bytes each stream kept, up to the limit the caller asked for, and the count it could not
+/// keep. A probe keeps an excerpt and treats anything dropped as an answer it cannot read; the Git
+/// reader, `crate::git`, keeps every byte, because an index listing or a blob is read whole or not
+/// at all.
+pub(crate) enum Bounded {
+    /// It exited.
+    Exited {
+        /// The exit status.
+        status: i32,
+        /// What it wrote to stdout, within the limit.
+        stdout: Vec<u8>,
+        /// What it wrote to stderr, within the limit.
+        stderr: Vec<u8>,
+        /// The bytes beyond the limit, and one for each stream that could not be collected.
+        dropped: usize,
+    },
+    /// It did not finish inside the deadline and was stopped.
+    TimedOut,
+    /// Cancellation reached it, and it was stopped and reaped.
+    Cancelled,
+    /// It could not be started at all.
+    NotRun {
+        /// Why not.
+        reason: String,
+    },
+}
+
+/// What a bounded child reads on its standard input.
+///
+/// Never the operator's terminal: a probe that read it would compete with the command for input,
+/// and one that blocked waiting for it would only be stopped by the deadline.
+pub(crate) enum ChildInput {
+    /// Nothing: its standard input is closed, as every probe's is.
+    Closed,
+    /// These bytes, then the end of input. The Git reader's batch reads, `git hash-object
+    /// --stdin-paths` and `git cat-file --batch`, take their whole list this way, so one process
+    /// answers for every path rather than one process each.
+    Bytes(Vec<u8>),
+}
+
+/// Runs one process in its own group, stopped at `deadline` by `clock`, at cancellation, or never,
+/// keeping at most `limit` bytes of each stream, with `input` on its standard input.
+///
+/// The one place this program starts a process. Preflight's probes reach it through
+/// [`SystemRunner`] with the probe's bounds and a closed input, and the Git reader directly, with
+/// the probe's deadline and its environment's closed network and no output limit.
+pub(crate) fn run_bounded(
+    request: &ProbeRequest,
+    input: ChildInput,
+    cancellation: &Cancellation,
+    clock: &dyn DeadlineClock,
+    deadline: Duration,
+    limit: usize,
+) -> Bounded {
+    let mut command = Command::new(&request.program);
+    command
+        .args(&request.arguments)
+        .current_dir(&request.workdir)
+        .stdin(match input {
+            ChildInput::Closed => Stdio::null(),
+            ChildInput::Bytes(_) => Stdio::piped(),
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // The whole environment, stated: what this process inherited, as the request changes it.
+    command
+        .env_clear()
+        .envs(child_environment(std::env::vars_os(), request.environment));
+
+    let mut child = match command.group_spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            return Bounded::NotRun {
+                reason: format!(
+                    "{} could not be started: {error}",
+                    shown(&request.program.display().to_string())
+                ),
+            }
+        }
+    };
+
+    // Read off the pipes in their own threads. Reading in the poll loop instead would block it
+    // on the first read, which is how a probe that prints nothing and a probe that prints
+    // endlessly become the same wait. Each stream is capped, and a reader that reaches its cap
+    // keeps draining and counting rather than stopping — a stopped reader fills the pipe and
+    // blocks the child, which would report a slow tool as a hung one.
+    let readers = [
+        child
+            .inner()
+            .stdout
+            .take()
+            .map(|stream| spawn_reader(stream, limit)),
+        child
+            .inner()
+            .stderr
+            .take()
+            .map(|stream| spawn_reader(stream, limit)),
+    ];
+    // Written from a thread of its own, for the reason the streams are read from their own: a child
+    // that answers as it reads fills its output pipe while this one still writes, and writing in
+    // this thread would wait on a child waiting on it. The pipe closes when the bytes are written,
+    // which is the end of input the child reads to. A child stopped early leaves the write failing,
+    // which ends the thread, and its answer says why.
+    let writer = match (input, child.inner().stdin.take()) {
+        (ChildInput::Bytes(bytes), Some(mut stdin)) => Some(std::thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut stdin, &bytes);
+        })),
+        _ => None,
+    };
+    let started = Instant::now();
+    let status = loop {
+        if cancellation.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            finish(readers, writer);
+            return Bounded::Cancelled;
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if clock.elapsed_since(started) > deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    finish(readers, writer);
+                    return Bounded::TimedOut;
+                }
+                // Polled rather than blocked on `wait`, which is the only way a deadline can be
+                // honoured without a second thread owning the child.
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                finish(readers, writer);
+                return Bounded::NotRun {
+                    reason: format!("its status could not be read: {error}"),
+                };
+            }
+        }
+    };
+
+    // The group is killed before the reap even on the ordinary path, so a descendant that
+    // inherited a pipe cannot hold a reader thread open past the probe that started it.
+    let _ = child.kill();
+    let _ = child.wait();
+    let ([stdout, stderr], dropped) = finish(readers, writer);
+    Bounded::Exited {
+        status: status.code().unwrap_or(-1),
+        stdout,
+        stderr,
+        dropped,
+    }
+}
+
+/// Reads one stream to its end, keeping at most `limit` bytes and counting the rest.
 ///
 /// Generic over the two pipe types because a child's stdout and stderr are distinct types in `std`
 /// and the bound that matters — that they can be read — is the same for both.
 fn spawn_reader<R: Read + Send + 'static>(
     mut stream: R,
+    limit: usize,
 ) -> std::thread::JoinHandle<(Vec<u8>, usize)> {
     std::thread::spawn(move || {
         let mut taken = Vec::new();
@@ -400,7 +509,7 @@ fn spawn_reader<R: Read + Send + 'static>(
             match stream.read(&mut buffered) {
                 Ok(0) | Err(_) => break,
                 Ok(read) => {
-                    let room = OUTPUT_LIMIT.saturating_sub(taken.len());
+                    let room = limit.saturating_sub(taken.len());
                     let kept = read.min(room);
                     taken.extend_from_slice(&buffered[..kept]);
                     overflow += read - kept;
@@ -414,36 +523,41 @@ fn spawn_reader<R: Read + Send + 'static>(
 /// A reader thread's handle, and what it produces: the bytes it kept and the count it dropped.
 type Reader = std::thread::JoinHandle<(Vec<u8>, usize)>;
 
+/// Joins the reader threads and the writer, keeping what each stream produced apart.
+///
+/// The writer is joined after the readers, so a child that stopped reading has already been reaped
+/// and its write has failed rather than wait.
+fn finish(
+    readers: [Option<Reader>; 2],
+    writer: Option<std::thread::JoinHandle<()>>,
+) -> ([Vec<u8>; 2], usize) {
+    let drained = drain(readers);
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    drained
+}
+
 /// Joins the reader threads, keeping what each stream produced apart.
-fn drain(readers: [Option<Reader>; 2]) -> ([String; 2], usize) {
-    let mut overflow = 0usize;
+fn drain(readers: [Option<Reader>; 2]) -> ([Vec<u8>; 2], usize) {
+    let mut dropped = 0usize;
     let streams = readers.map(|reader| {
-        // A reader that cannot be joined left its bytes behind. Reported as overflow rather than
-        // dropped silently, because "no output" and "output this could not collect" are different
-        // facts.
+        // A reader that cannot be joined left its bytes behind. Counted as dropped rather than
+        // passed over silently, because "no output" and "output this could not collect" are
+        // different facts.
         match reader.map(std::thread::JoinHandle::join) {
             Some(Ok((taken, exceeded))) => {
-                overflow += exceeded;
-                String::from_utf8_lossy(&taken).into_owned()
+                dropped += exceeded;
+                taken
             }
             Some(Err(_)) => {
-                overflow += 1;
-                String::new()
+                dropped += 1;
+                Vec::new()
             }
-            None => String::new(),
+            None => Vec::new(),
         }
     });
-    // The limit is on both streams together, as the design states it: each reader caps its own
-    // stream, so two streams each within the limit can still exceed it between them.
-    if streams
-        .iter()
-        .map(|stream| stream.chars().count())
-        .sum::<usize>()
-        > OUTPUT_LIMIT
-    {
-        overflow += 1;
-    }
-    (streams, overflow)
+    (streams, dropped)
 }
 
 /// What a program said on both streams, for a report quoting it.
@@ -749,7 +863,7 @@ impl<R: CommandRunner> Host<R> {
 ///
 /// The executable bit is checked on Unix and not elsewhere, because it is a Unix permission and a
 /// platform with no such bit answers the question by asking whether the file is there.
-fn is_executable(path: &Path) -> bool {
+pub(crate) fn is_executable(path: &Path) -> bool {
     let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };
@@ -773,7 +887,7 @@ fn home_directory() -> Option<PathBuf> {
 /// The executable search path this process was started with.
 ///
 /// Read once, at construction, and then a field: see [`Host`].
-fn environment_search_path() -> Vec<PathBuf> {
+pub(crate) fn environment_search_path() -> Vec<PathBuf> {
     std::env::var_os("PATH")
         .map(|path| std::env::split_paths(&path).collect())
         .unwrap_or_default()
@@ -1437,7 +1551,7 @@ pub fn evaluation_arguments(directory: &str, shell: &ShellName) -> Vec<String> {
 /// can listen on, was measured to refuse as fast, and was not chosen: libcurl reads a proxy port of
 /// 0 as "use the default", 1080, in one of its interfaces, and 1080 is where a local SOCKS proxy
 /// commonly runs, so a client that took a URL's `:0` that way would hand the request to one.
-const CLOSED_PROXY: &str = "http://127.0.0.1:1";
+pub(crate) const CLOSED_PROXY: &str = "http://127.0.0.1:1";
 
 /// What the evaluation's child changes in the environment it inherits.
 ///

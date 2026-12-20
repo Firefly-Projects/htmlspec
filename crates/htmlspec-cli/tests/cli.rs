@@ -608,6 +608,56 @@ fn a_re_run_refreshes_instructions_and_preserves_everything_else() {
     );
 }
 
+/// A repeated `init` leaves a commitment's four files byte for byte, as project-bootstrap's
+/// "Bootstrapping is repeatable without loss" asks of the project's places. The fifth place is
+/// created by the first run and left with what it holds by the second (the change
+/// `hold-a-change-to-the-project-s-commitments`, its task 4.1).
+#[test]
+fn a_repeated_init_leaves_a_commitments_files_byte_for_byte() {
+    let scratch = Scratch::new("init-commitment");
+    assert_eq!(run_in(&scratch.0, &["init", "--tools", "none"]).0, SUCCESS);
+    let commitments = scratch.path("htmlspec/commitments");
+    assert!(
+        commitments.is_dir(),
+        "the first init made no place for a commitment"
+    );
+
+    // Written by hand rather than by `new commitment`, so this holds the place alone.
+    let files = [
+        (
+            "specification.html",
+            "<!DOCTYPE html>\n<p>A contributor's own words.</p>\n",
+        ),
+        ("tasks.html", "<!DOCTYPE html>\n<p>And more of them.</p>\n"),
+        ("VERSION", "0.3.1\n"),
+        (
+            "CHANGELOG.md",
+            "# Changelog\n\n## 0.3.1\n\nEdited by hand.\n",
+        ),
+    ];
+    let security = commitments.join("security");
+    std::fs::create_dir_all(&security).expect("the commitment's directory is made");
+    for (name, content) in files {
+        std::fs::write(security.join(name), content).expect("written");
+    }
+
+    let (code, out, err) = run_in(&scratch.0, &["init", "--tools", "none"]);
+    assert_eq!(code, SUCCESS, "stdout: {out}\nstderr: {err}");
+    for (name, content) in files {
+        assert_eq!(
+            std::fs::read(security.join(name)).expect("still there"),
+            content.as_bytes(),
+            "a re-run changed the commitment's {name}"
+        );
+    }
+    let held: Vec<String> = std::fs::read_dir(&security)
+        .expect("readable")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(held.len(), files.len(), "a re-run added to it: {held:?}");
+}
+
 /// How many files a store holds, counted recursively.
 fn store_size(store: &Path) -> usize {
     fn count(directory: &Path) -> usize {

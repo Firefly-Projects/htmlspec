@@ -1,0 +1,961 @@
+Every command of the end-to-end cases, in order: its number, the directory under the scratch root it
+ran in, the command, its standard output and standard error apart, and its exit. Each ran with
+tools/d first on the search path, through the function in rec.sh. Lines marked [note] are the main
+session's, written between commands. rec.sh and case8.sh are kept here as rec.txt and case8.txt,
+because the no-python stage refuses a shell file name outside its four permitted files.
+
+[1] $ cd . && htmlspec --version; shasum -a 256 tools/d/htmlspec; git -C zz/records-3/seed rev-parse --short=12 main; git -C w/upstream.git rev-parse --short=12 main add-user-invitations
+--- stdout
+htmlspec 1.5.0 (d46ac7fb3d8d)
+fafef7f31c12c169840b5c6f9a2e7d631fae83923a323d18581f0cce87e58a91  tools/d/htmlspec
+81faf73f65d2
+--- stderr
+fatal: Needed a single revision
+exit 128
+
+[2] $ cd . && git -C w/upstream.git for-each-ref --format="%(refname:short) %(objectname:short=12)" refs/heads/main refs/heads/add-user-invitations
+--- stdout
+add-user-invitations 4c7c614cfd58
+main 81faf73f65d2
+exit 0
+
+[3] $ cd e2e && git clone -q --no-local --single-branch --branch add-user-invitations ../w/upstream.git work && cd work && git config --add remote.origin.fetch "+refs/heads/main:refs/remotes/origin/main" && git fetch -q origin && git remote set-head origin main && git config user.name smurphy8 && git config user.email "$(git -C ../../zz/records-3/seed config user.email)" && git branch --show-current && git rev-parse --short=12 HEAD && git rev-parse --abbrev-ref origin/HEAD && git rev-parse --short=12 origin/HEAD && git status --porcelain
+--- stdout
+add-user-invitations
+4c7c614cfd58
+origin/main
+81faf73f65d2
+exit 0
+
+[4] $ cd e2e/work && htmlspec validate
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/design.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/proposal.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/tasks.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/persistence/specification.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/persistence/tasks.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/rollout/specification.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/rollout/tasks.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/security/specification.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/security/tasks.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/telemetry/specification.html
+  no diagnostics: the document is accepted
+$SCRATCH/e2e/work/htmlspec/commitments/telemetry/tasks.html
+  no diagnostics: the document is accepted
+
+11 document(s): 0 error(s), 0 warning(s)
+--- stderr
+validating $SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/design.html
+validating $SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/proposal.html
+validating $SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/tasks.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/persistence/specification.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/persistence/tasks.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/rollout/specification.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/rollout/tasks.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/security/specification.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/security/tasks.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/telemetry/specification.html
+validating $SCRATCH/e2e/work/htmlspec/commitments/telemetry/tasks.html
+exit 0
+
+[5] $ cd e2e/work && htmlspec status --change add-user-invitations
+--- stdout
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 3 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  apply evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0
+
+[6] $ cd e2e/work && htmlspec status --change add-user-invitations --json | jq -c ".commitments.stages.apply | {verdict, permits, attempts}"
+--- stdout
+{"verdict":"not-evaluated","permits":false,"attempts":0}
+exit 0
+
+[7] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage apply
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/apply/1.json: wrote attempt 1 of the apply evaluation, against origin/HEAD (81faf73f65d2), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.1.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[8] $ cd e2e/work && jq -L ../answers 'include "lib"; . as $a | $a' htmlspec/changes/add-user-invitations/evaluations/apply/1.json > /dev/null && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/apply-1.jq) htmlspec/changes/add-user-invitations/evaluations/apply/1.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/apply/1.json && htmlspec status --change add-user-invitations
+--- stdout
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 3 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 1 of 1)
+    unmet: persistence's check verify-the-round-trip-is-tested is answered no: No task tests an invitation written to storage and read back unchanged.
+    unmet: persistence's check verify-the-stored-shape-is-versioned is answered no: The design names no stored shape of an invitation, and no version a reader checks.
+    unmet: rollout's check verify-the-feature-is-flagged is answered no: No unit puts the endpoint behind a flag.
+    unmet: rollout's check verify-the-rollout-is-staged is answered no: The design names no stage of a rollout and no one who widens one.
+    unmet: rollout's check verify-the-rollback-is-planned is answered no: The design states no rollback, and no task tests one.
+    unmet: security's check verify-the-principal-is-named is answered no: decision-administrators-invite names who may invite. Accepting an invitation also grants access, as the proposal says, and no unit names who may accept one.
+    unmet: security's check verify-refusals-are-tested is answered no: task-1-3 tests only that an administrator's invitation reaches the address. No task tests that a caller who is not an administrator is refused.
+    unmet: security's check verify-the-operation-is-audited is answered no: No unit writes an audit record of an invitation sent or accepted, or tests one.
+    unmet: telemetry's check verify-each-operation-emits-a-metric is answered no: No task makes sending or accepting an invitation emit a metric of its calls and their duration.
+    unmet: telemetry's check verify-each-failure-is-logged is answered no: No task logs a failure of either operation.
+    persistence 0.1.0: unmet
+      applies: An invitation grants access when the person accepts it, later than it is sent, so the service writes the invitation to storage and reads it back at acceptance. That is a type the service writes and reads back, which persistence 0.1.0 names.
+      no             Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): No task tests an invitation written to storage and read back unchanged.
+      no             Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): The design names no stored shape of an invitation, and no version a reader checks.
+    rollout 0.1.0: unmet
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      no             Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): No unit puts the endpoint behind a flag.
+      no             Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): The design names no stage of a rollout and no one who widens one.
+      no             Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): The design states no rollback, and no task tests one.
+    security 0.1.0: unmet
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. This change adds the invitation endpoint (task-1-1), and the proposal has the invitation grant the person access to the workspace when they accept it.
+      no             Is the authorized principal named? (verify-the-principal-is-named): decision-administrators-invite names who may invite. Accepting an invitation also grants access, as the proposal says, and no unit names who may accept one.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): decision-the-service-checks has the invitation service check that the caller is an administrator before it sends anything, and task-1-2 builds that check in src/invitations/service.txt. Met by decision-the-service-checks, task-1-2.
+      no             Are unauthorized requests covered by tests? (verify-refusals-are-tested): task-1-3 tests only that an administrator's invitation reaches the address. No task tests that a caller who is not an administrator is refused.
+      no             Is the operation audited? (verify-the-operation-is-audited): No unit writes an audit record of an invitation sent or accepted, or tests one.
+    telemetry 0.1.0: unmet
+      applies: The endpoint POST /invitations is a new operation the service performs on request (task-1-1), and accepting an invitation is another, as the proposal describes.
+      no             Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): No task makes sending or accepting an invitation emit a metric of its calls and their duration.
+      no             Is each failure of a new operation logged? (verify-each-failure-is-logged): No task logs a failure of either operation.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0
+
+[9] $ cd e2e/work && htmlspec validate htmlspec/changes/add-user-invitations
+--- stdout
+htmlspec/changes/add-user-invitations/design.html
+  no diagnostics: the document is accepted
+htmlspec/changes/add-user-invitations/proposal.html
+  no diagnostics: the document is accepted
+htmlspec/changes/add-user-invitations/tasks.html
+  no diagnostics: the document is accepted
+
+3 document(s): 0 error(s), 0 warning(s)
+--- stderr
+validating htmlspec/changes/add-user-invitations/design.html
+validating htmlspec/changes/add-user-invitations/proposal.html
+validating htmlspec/changes/add-user-invitations/tasks.html
+exit 0
+
+[10] $ cd e2e/work && htmlspec format htmlspec/changes/add-user-invitations
+--- stderr
+htmlspec/changes/add-user-invitations/design.html is canonical
+htmlspec/changes/add-user-invitations/proposal.html is canonical
+htmlspec/changes/add-user-invitations/tasks.html is canonical
+exit 0
+
+[11] $ cd e2e/work && git status --porcelain
+--- stdout
+ M htmlspec/changes/add-user-invitations/design.html
+ M htmlspec/changes/add-user-invitations/tasks.html
+?? htmlspec/changes/add-user-invitations/evaluations/
+exit 0
+
+[12] $ cd e2e/work && sha256sum htmlspec/changes/add-user-invitations/evaluations/apply/1.json 2>/dev/null || shasum -a 256 htmlspec/changes/add-user-invitations/evaluations/apply/1.json
+--- stdout
+1548d285f408b2d279619b95ade07f066e5325721bd82379deda50684d1fc5a7  htmlspec/changes/add-user-invitations/evaluations/apply/1.json
+exit 0
+
+[13] $ cd e2e/work && htmlspec status --change add-user-invitations | sed -n 7p
+--- stdout
+  apply evaluation: stale (attempt 1 of 1)
+exit 0
+
+[14] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage apply --again
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/apply/2.json: wrote attempt 2 of the apply evaluation, against origin/HEAD (81faf73f65d2), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.1.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[15] $ cd e2e/work && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/apply-2.jq) htmlspec/changes/add-user-invitations/evaluations/apply/2.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/apply/2.json && htmlspec status --change add-user-invitations | sed -n '5,9p'
+--- stdout
+  0 of 12 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 2 of 2)
+    unmet: rollout's check verify-the-rollout-is-staged is answered no: The design still names no stage of the rollout and no one who widens one. Which workspaces each stage reaches and who widens it are facts the person holds, so this stays no until they give them.
+    persistence 0.1.0: met
+exit 0
+
+[note] Attempt 2 is unmet on rollout's verify-the-rollout-is-staged alone. As the apply body's
+step 5 says, the agent stops here and asks the person:
+
+  What are the stages of the invitations' rollout, meaning which workspaces each stage reaches,
+  and who widens each stage to the next?
+
+The person answers. This part is not blinded: the main session plays both the agent and the
+person, and the answer below is the person's, supplied here and not by the agent:
+
+  Three stages. First, the team's own workspace, turned on by the engineer who ships the change.
+  Second, the workspaces of five customers who asked for invitations, widened to by the product
+  manager after a week in which no failure of sending or accepting is logged. Third, every
+  workspace, widened to by the product manager after a further week with none.
+
+The agent writes the answer into the design as decision-stage-the-rollout, citing the person.
+
+[16] $ cd e2e/work && htmlspec validate htmlspec/changes/add-user-invitations/design.html 2>/dev/null | tail -1; htmlspec format htmlspec/changes/add-user-invitations
+--- stdout
+  no diagnostics: the document is accepted
+--- stderr
+htmlspec/changes/add-user-invitations/design.html is canonical
+htmlspec/changes/add-user-invitations/proposal.html is canonical
+htmlspec/changes/add-user-invitations/tasks.html is canonical
+exit 0
+
+[17] $ cd e2e/work && shasum -a 256 htmlspec/changes/add-user-invitations/evaluations/apply/2.json
+--- stdout
+54c5c4821f89438815dce0cadf648a5964abdbc48d5013d0a587948b4c8a6650  htmlspec/changes/add-user-invitations/evaluations/apply/2.json
+exit 0
+
+[18] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage apply --again
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/apply/3.json: wrote attempt 3 of the apply evaluation, against origin/HEAD (81faf73f65d2), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.1.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[19] $ cd e2e/work && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/apply-3.jq) htmlspec/changes/add-user-invitations/evaluations/apply/3.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/apply/3.json && htmlspec status --change add-user-invitations
+--- stdout
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 12 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  apply evaluation: eligible: 4 met, 0 not applicable (attempt 3 of 3)
+    persistence 0.1.0: met
+      applies: decision-an-invitation-is-stored has the service store an invitation until it is accepted and read it back at acceptance. That is a type the service writes to storage and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): task-2-4 writes an invitation, reads it back, and shows the value read equal to the value written. Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): decision-an-invitation-is-stored gives the stored shape version 1, and task-2-3 makes the reader check it before it reads the rest. Met by decision-an-invitation-is-stored, task-2-3.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): decision-invitations-ship-behind-a-flag puts sending and accepting behind the flag invitations, off by default, and task-2-5 adds it and tests its default. Met by decision-invitations-ship-behind-a-flag, task-2-5.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages, the team's own workspace, five customers' workspaces, and every workspace, and who widens each: the engineer who ships the change, then the product manager twice. The person gave them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and task-2-6 tests that turning the flag off restores the earlier behaviour. Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: met
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. This change adds sending an invitation (task-1-1) and accepting one (task-1-4), and accepting grants the person access to the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): decision-administrators-invite names who may send an invitation, an administrator of the workspace, and decision-the-invited-person-accepts names who may accept one, the person at the address it was sent to. Met by decision-administrators-invite, decision-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): The invitation service checks the caller before it sends anything (decision-the-service-checks, task-1-2), and checks the person accepting before it grants anything (decision-the-invited-person-accepts, task-1-4), both in src/invitations/service.txt. Met by decision-the-service-checks, task-1-2, decision-the-invited-person-accepts, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): task-2-1 tests, for each operation that alters access, that a caller who may not act is refused: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing. Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): decision-each-grant-is-audited has the service call the audit record writer when an invitation is sent and when one is accepted, and task-2-2 adds the call and tests that each record names who acted and what changed. Met by decision-each-grant-is-audited, task-2-2.
+    telemetry 0.1.0: met
+      applies: Sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): decision-invitations-are-measured has sending and accepting each count their calls and record their duration, and task-2-7 adds the metrics and tests them. Met by decision-invitations-are-measured, task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): decision-invitations-are-measured names the four failures of the two operations, and task-2-8 logs each with the operation and what failed, and tests each line. Met by decision-invitations-are-measured, task-2-8.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0
+
+[20] $ cd e2e/work && git add -A && git commit -q -m "Plan the invitations against the commitments" && git log --oneline -1 && git status --porcelain
+--- stdout
+abab7f1 Plan the invitations against the commitments
+exit 0
+
+[21] $ cd e2e/work && htmlspec validate htmlspec/changes/add-user-invitations/tasks.html; htmlspec format htmlspec/changes/add-user-invitations
+--- stdout
+htmlspec/changes/add-user-invitations/tasks.html
+  no diagnostics: the document is accepted
+--- stderr
+validating htmlspec/changes/add-user-invitations/tasks.html
+htmlspec/changes/add-user-invitations/design.html is canonical
+htmlspec/changes/add-user-invitations/proposal.html is canonical
+htmlspec/changes/add-user-invitations/tasks.html is canonical
+exit 0
+
+[22] $ cd e2e/work && htmlspec new document specification htmlspec/changes/add-user-invitations/specification.html --subject "Invite users"
+--- stdout
+htmlspec/changes/add-user-invitations/specification.html: created a specification
+exit 0
+
+[23] $ cd e2e/work && htmlspec validate htmlspec/changes/add-user-invitations/specification.html; htmlspec format htmlspec/changes/add-user-invitations
+--- stdout
+htmlspec/changes/add-user-invitations/specification.html
+  warning: review/unverified-requirement at req-an-administrator-invites: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-the-invited-person-accepts: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-each-grant-is-audited: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-an-invitation-is-stored-versioned: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-sending-and-accepting-are-observed: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-invitations-are-off-until-their-flag-is-on: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+
+  0 errors, 6 warnings: the document is accepted
+--- stderr
+validating htmlspec/changes/add-user-invitations/specification.html
+htmlspec/changes/add-user-invitations/design.html is canonical
+htmlspec/changes/add-user-invitations/proposal.html is canonical
+htmlspec/changes/add-user-invitations/specification.html is canonical
+htmlspec/changes/add-user-invitations/tasks.html is canonical
+exit 0
+
+[24] $ cd e2e/work && git add -A && git commit -q -m "Build the invitations, specify them, and raise the version" && git log --oneline -1 && git status --porcelain
+--- stdout
+7bbf5f1 Build the invitations, specify them, and raise the version
+exit 0
+
+[25] $ cd e2e/work && htmlspec status --change add-user-invitations | sed -n "1,8p"
+--- stdout
+  present proposal.html
+  present design.html
+  present tasks.html
+  present specification.html
+  12 of 12 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  apply evaluation: stale (attempt 3 of 3)
+    stale: tasks.html has changed since the attempt
+exit 0
+
+[26] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage archive
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/archive/1.json: wrote attempt 1 of the archive evaluation, against origin/HEAD (81faf73f65d2), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.1.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[27] $ cd e2e/work && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/archive-common.jq ../answers/archive-1.jq) htmlspec/changes/add-user-invitations/evaluations/archive/1.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/archive/1.json && htmlspec status --change add-user-invitations | sed -n '/archive evaluation/,$p' | cut -c1-160
+--- stdout
+  archive evaluation: eligible: 4 met, 0 not applicable (attempt 1 of 1)
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and re
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invit
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shap
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace s
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by 
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollb
+    security 0.1.0: met
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an admi
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller wh
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with
+exit 0
+
+[28] $ cd e2e/work && htmlspec archive add-user-invitations --check
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/specification.html
+  warning: review/unverified-requirement at req-an-administrator-invites: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-the-invited-person-accepts: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-each-grant-is-audited: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-an-invitation-is-stored-versioned: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-sending-and-accepting-are-observed: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-invitations-are-off-until-their-flag-is-on: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+
+  0 errors, 6 warnings: the document is accepted
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  archive evaluation: eligible: 4 met, 0 not applicable (attempt 1 of 1)
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: met
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+ready with questions: this change has not been synced, and archival would report the findings above and ask
+--- stderr
+version 0.1.0 follows 0.0.0
+staging 0 runbook release(s), adopting publication at project version 0.1.0
+note: 6 requirement(s) this change states appear in no accepted specification: req-an-administrator-invites, req-the-invited-person-accepts, req-each-grant-is-audited, req-an-invitation-is-stored-versioned, req-sending-and-accepting-are-observed, req-invitations-are-off-until-their-flag-is-on. This change has not been synced. Run `htmlspec sync --change add-user-invitations` to see what remains, apply the change's contract, or confirm each one was abandoned
+exit 0
+
+[29] $ cd e2e/work && htmlspec evaluate --check --trusted origin/main; echo "---"; htmlspec evaluate --check --trusted origin/main --json | jq -c "{changes: [.changes[] | {change: .change, archive: .archive.verdict, permits: .archive.permits}]}"
+--- stdout
+commitments: 4 held at origin/main (81faf73f65d2), read from Git and never from the working tree
+add-user-invitations:
+  archive evaluation: eligible: 4 met, 0 not applicable (attempt 1 of 1)
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: met
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+1 change(s) checked, and each one's archive verdict permits
+---
+{"changes":[{"change":"add-user-invitations","archive":"eligible","permits":true}]}
+--- stderr
+commitments: 4 held at origin/main (81faf73f65d2), read from Git and never from the working tree
+add-user-invitations:
+  archive evaluation: eligible: 4 met, 0 not applicable (attempt 1 of 1)
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: met
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+1 change(s) checked, and each one's archive verdict permits
+exit 0
+
+[30] $ cd e2e/work && git add -A && git commit -q -m "Evaluate the invitations as built" && git log --oneline -1 && git status --porcelain && shasum -a 256 htmlspec/changes/add-user-invitations/evaluations/apply/*.json htmlspec/changes/add-user-invitations/evaluations/archive/*.json
+--- stdout
+a7eaf8e Evaluate the invitations as built
+1548d285f408b2d279619b95ade07f066e5325721bd82379deda50684d1fc5a7  htmlspec/changes/add-user-invitations/evaluations/apply/1.json
+54c5c4821f89438815dce0cadf648a5964abdbc48d5013d0a587948b4c8a6650  htmlspec/changes/add-user-invitations/evaluations/apply/2.json
+b2fc1143e16c718a6c77f97f05148cc8665b6560253506aed420512266809bc2  htmlspec/changes/add-user-invitations/evaluations/apply/3.json
+617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49  htmlspec/changes/add-user-invitations/evaluations/archive/1.json
+exit 0
+
+[note] Case 6. The audit call is removed from the source: the two lines of
+src/invitations/service.txt that call audit.record are deleted in the working tree, and nothing
+else changes. audit.txt and audit-test.txt stay as they are.
+
+[31] $ cd e2e/work && grep -v 'call audit.record' src/invitations/service.txt > ../.tmp && mv ../.tmp src/invitations/service.txt && git diff --stat && git diff
+--- stdout
+ src/invitations/service.txt | 2 --
+ 1 file changed, 2 deletions(-)
+diff --git a/src/invitations/service.txt b/src/invitations/service.txt
+index 6dc809a..43abe3d 100644
+--- a/src/invitations/service.txt
++++ b/src/invitations/service.txt
+@@ -1,7 +1,5 @@
+ invitation service, send: refuse a caller who is not an administrator of the workspace; store the invitation; send the invitation
+-invitation service, send: call audit.record with the administrator, the address, and the workspace
+ invitation service, accept: refuse a person who is not the one the invitation was sent to; make the person a member of the workspace
+-invitation service, accept: call audit.record with the person, the workspace, and the membership granted
+ invitation service, metrics: count each call of send and of accept, in invitations.send.calls and invitations.accept.calls, and record each duration, in invitations.send.duration and invitations.accept.duration
+ invitation service, failures: log each failure with the operation and what failed: a caller who is not an administrator, a person who is not the one invited, an invitation that does not exist, a stored record that cannot be read
+ invitation service: offer send and accept only while the flag invitations is on
+exit 0
+
+[32] $ cd e2e/work && htmlspec archive add-user-invitations --check 2>&1 | sed -n "/commitments:/,\$p"
+--- stdout
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  archive evaluation: stale (attempt 1 of 1)
+    stale: the implementation has changed since the attempt: the fingerprint of what Git tracks outside the project's changes and accepted specifications, 62 paths now and 62 then, differs
+    persistence 0.1.0: stale (was met)
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: stale (was met)
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: stale (was met)
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: stale (was met)
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+htmlspec: archival does not proceed while the archive evaluation is stale, and nothing overrides that, --yes included. Write the next attempt with `htmlspec evaluate add-user-invitations --stage archive --again`, say in `since` why, and answer every check against what was built
+exit 0
+
+[note] Call 32's exit is sed's, because of the pipe. Call 33 runs the same check without one, so
+its exit is the program's.
+
+[33] $ cd e2e/work && htmlspec archive add-user-invitations --check
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/specification.html
+  warning: review/unverified-requirement at req-an-administrator-invites: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-the-invited-person-accepts: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-each-grant-is-audited: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-an-invitation-is-stored-versioned: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-sending-and-accepting-are-observed: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-invitations-are-off-until-their-flag-is-on: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+
+  0 errors, 6 warnings: the document is accepted
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  archive evaluation: stale (attempt 1 of 1)
+    stale: the implementation has changed since the attempt: the fingerprint of what Git tracks outside the project's changes and accepted specifications, 62 paths now and 62 then, differs
+    persistence 0.1.0: stale (was met)
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: stale (was met)
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: stale (was met)
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: stale (was met)
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+--- stderr
+version 0.1.0 follows 0.0.0
+staging 0 runbook release(s), adopting publication at project version 0.1.0
+htmlspec: archival does not proceed while the archive evaluation is stale, and nothing overrides that, --yes included. Write the next attempt with `htmlspec evaluate add-user-invitations --stage archive --again`, say in `since` why, and answer every check against what was built
+exit 1
+
+[34] $ cd e2e/work && find htmlspec -maxdepth 2 -type d | sort | shasum -a 256; git status --porcelain
+--- stdout
+2c1db439f7718649dd5bff4d078e512af6d344d1b52a162be41aa10f8fa20ffa  -
+ M src/invitations/service.txt
+exit 0
+
+[35] $ cd e2e/work && htmlspec archive add-user-invitations --yes
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/specification.html
+  warning: review/unverified-requirement at req-an-administrator-invites: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-the-invited-person-accepts: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-each-grant-is-audited: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-an-invitation-is-stored-versioned: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-sending-and-accepting-are-observed: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-invitations-are-off-until-their-flag-is-on: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+
+  0 errors, 6 warnings: the document is accepted
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  archive evaluation: stale (attempt 1 of 1)
+    stale: the implementation has changed since the attempt: the fingerprint of what Git tracks outside the project's changes and accepted specifications, 62 paths now and 62 then, differs
+    persistence 0.1.0: stale (was met)
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: stale (was met)
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: stale (was met)
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: stale (was met)
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+--- stderr
+version 0.1.0 follows 0.0.0
+staging 0 runbook release(s), adopting publication at project version 0.1.0
+htmlspec: archival does not proceed while the archive evaluation is stale, and nothing overrides that, --yes included. Write the next attempt with `htmlspec evaluate add-user-invitations --stage archive --again`, say in `since` why, and answer every check against what was built
+exit 1
+
+[36] $ cd e2e/work && find htmlspec -maxdepth 2 -type d | sort | shasum -a 256; git status --porcelain; ls htmlspec/changes; ls htmlspec/specs 2>&1; ls -a htmlspec | grep -c archive-journal
+--- stdout
+2c1db439f7718649dd5bff4d078e512af6d344d1b52a162be41aa10f8fa20ffa  -
+ M src/invitations/service.txt
+add-user-invitations
+"htmlspec/specs": No such file or directory (os error 2)
+0
+exit 1
+
+[37] $ cd e2e/work && htmlspec evaluate --check --trusted origin/main
+--- stdout
+commitments: 4 held at origin/main (81faf73f65d2), read from Git and never from the working tree
+add-user-invitations:
+  archive evaluation: stale (attempt 1 of 1)
+    stale: the implementation has changed since the attempt: the fingerprint of what Git tracks outside the project's changes and accepted specifications, 62 paths now and 62 then, differs
+    persistence 0.1.0: stale (was met)
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: stale (was met)
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: stale (was met)
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: stale (was met)
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+1 change(s) checked, and 1 archive verdict(s) do not permit
+exit 1
+
+[note] Call 36's exit is grep's: `grep -c` counts no archive journal, prints 0, and exits 1. The
+directory listing's digest equals call 34's, the change is still under htmlspec/changes/, no
+accepted specification was written, and the only working-tree change is the removed audit call.
+So `--yes` moved nothing.
+
+[38] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage archive --again
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/archive/2.json: wrote attempt 2 of the archive evaluation, against origin/HEAD (81faf73f65d2), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.1.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[39] $ cd e2e/work && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/archive-common.jq ../answers/archive-2.jq) htmlspec/changes/add-user-invitations/evaluations/archive/2.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/archive/2.json && jq -c '{attempt, sealed}' htmlspec/changes/add-user-invitations/evaluations/archive/2.json && htmlspec status --change add-user-invitations | sed -n '/archive evaluation/,/persistence/p'
+--- stdout
+{"attempt":2,"sealed":[{"attempt":1,"digest":"sha256:617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49"}]}
+  archive evaluation: unmet (attempt 2 of 2)
+    unmet: security's check verify-the-operation-is-audited is answered no: src/invitations/service.txt no longer calls audit.record when it sends an invitation or when one is accepted. src/invitations/audit.txt still defines the record and audit-test.txt still describes reading it, but nothing writes one, so neither operation is audited as built. task-2-2 is marked done, and the call it added is gone.
+    persistence 0.1.0: met
+exit 0
+
+[40] $ cd e2e/work && htmlspec archive add-user-invitations --check
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/specification.html
+  warning: review/unverified-requirement at req-an-administrator-invites: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-the-invited-person-accepts: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-each-grant-is-audited: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-an-invitation-is-stored-versioned: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-sending-and-accepting-are-observed: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-invitations-are-off-until-their-flag-is-on: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+
+  0 errors, 6 warnings: the document is accepted
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  archive evaluation: unmet (attempt 2 of 2)
+    unmet: security's check verify-the-operation-is-audited is answered no: src/invitations/service.txt no longer calls audit.record when it sends an invitation or when one is accepted. src/invitations/audit.txt still defines the record and audit-test.txt still describes reading it, but nothing writes one, so neither operation is audited as built. task-2-2 is marked done, and the call it added is gone.
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.1.0: unmet
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      no             Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt no longer calls audit.record when it sends an invitation or when one is accepted. src/invitations/audit.txt still defines the record and audit-test.txt still describes reading it, but nothing writes one, so neither operation is audited as built. task-2-2 is marked done, and the call it added is gone.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+--- stderr
+version 0.1.0 follows 0.0.0
+staging 0 runbook release(s), adopting publication at project version 0.1.0
+htmlspec: archival does not proceed while the archive evaluation is unmet, and nothing overrides that, --yes included. Settle each finding above in the change and its current attempt, or take the work back to apply
+exit 1
+
+[note] The work goes back to the build, as the archive body says of a no: the agent restores the
+audit call, so the working tree is again what archive attempt 1 evaluated, and writes attempt 3.
+Case 7 starts from that eligible attempt, so that its stale verdict comes from the base alone.
+
+[41] $ cd e2e/work && git checkout -q -- src/invitations/service.txt && git status --porcelain && htmlspec status --change add-user-invitations | sed -n "/archive evaluation/,/stale:/p"
+--- stdout
+?? htmlspec/changes/add-user-invitations/evaluations/archive/2.json
+  archive evaluation: stale (attempt 2 of 2)
+    stale: the implementation has changed since the attempt: the fingerprint of what Git tracks outside the project's changes and accepted specifications, 62 paths now and 62 then, differs
+exit 0
+
+[42] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage archive --again
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/archive/3.json: wrote attempt 3 of the archive evaluation, against origin/HEAD (81faf73f65d2), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.1.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[43] $ cd e2e/work && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/archive-common.jq ../answers/archive-3.jq) htmlspec/changes/add-user-invitations/evaluations/archive/3.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/archive/3.json && jq -c '{attempt, sealed}' htmlspec/changes/add-user-invitations/evaluations/archive/3.json && htmlspec status --change add-user-invitations | sed -n '/archive evaluation/p'
+--- stdout
+{"attempt":3,"sealed":[{"attempt":1,"digest":"sha256:617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49"},{"attempt":2,"digest":"sha256:86a2df74a62cdf2724b18c1a8a923bd20b6811b453bbf7cdbf9e9ba3d2043855"}]}
+  archive evaluation: eligible: 4 met, 0 not applicable (attempt 3 of 3)
+exit 0
+
+[44] $ cd e2e/work && htmlspec evaluate --check --trusted origin/main > /dev/null
+exit 0
+
+[45] $ cd e2e/work && git add -A && git commit -q -m "Evaluate the invitations again, with the audit call" && git log --oneline -1 && shasum -a 256 htmlspec/changes/add-user-invitations/evaluations/*/*.json
+--- stdout
+5d3f172 Evaluate the invitations again, with the audit call
+1548d285f408b2d279619b95ade07f066e5325721bd82379deda50684d1fc5a7  htmlspec/changes/add-user-invitations/evaluations/apply/1.json
+54c5c4821f89438815dce0cadf648a5964abdbc48d5013d0a587948b4c8a6650  htmlspec/changes/add-user-invitations/evaluations/apply/2.json
+b2fc1143e16c718a6c77f97f05148cc8665b6560253506aed420512266809bc2  htmlspec/changes/add-user-invitations/evaluations/apply/3.json
+617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49  htmlspec/changes/add-user-invitations/evaluations/archive/1.json
+86a2df74a62cdf2724b18c1a8a923bd20b6811b453bbf7cdbf9e9ba3d2043855  htmlspec/changes/add-user-invitations/evaluations/archive/2.json
+fc60d437d4fc8b273a761f4e98f65d16b63ad6caf6367bf1cb967695496c8368  htmlspec/changes/add-user-invitations/evaluations/archive/3.json
+exit 0
+
+[note] Case 7. The upstream's main gains a check in security, through the seed: a branch adds
+req-name-the-access-granted and its check verify-the-access-is-named, releases security 0.2.0,
+and is merged into main and pushed.
+
+[46] $ cd zz/records-3/seed && git status --porcelain && git rev-parse --short=12 HEAD && git checkout -q -b security-names-the-access
+--- stdout
+81faf73f65d2
+exit 0
+
+[47] $ cd zz/records-3/seed && git diff --stat && htmlspec validate htmlspec/commitments/security && htmlspec format --check htmlspec/commitments/security
+--- stdout
+ htmlspec/commitments/security/CHANGELOG.md       |  5 +++++
+ htmlspec/commitments/security/VERSION            |  2 +-
+ htmlspec/commitments/security/specification.html | 19 +++++++++++++++++++
+ 3 files changed, 25 insertions(+), 1 deletion(-)
+htmlspec/commitments/security/specification.html
+  no diagnostics: the document is accepted
+htmlspec/commitments/security/tasks.html
+  no diagnostics: the document is accepted
+
+2 document(s): 0 error(s), 0 warning(s)
+--- stderr
+validating htmlspec/commitments/security/specification.html
+validating htmlspec/commitments/security/tasks.html
+htmlspec/commitments/security/specification.html is canonical
+htmlspec/commitments/security/tasks.html is canonical
+exit 0
+
+[48] $ cd zz/records-3/seed && git add -A && git commit -q -m "Release security 0.2.0, which asks each grant to name its access" && git checkout -q main && git merge -q --no-ff -m "Merge security 0.2.0" security-names-the-access && git log --oneline -3 && git push -q origin main && git -C ../../../w/upstream.git rev-parse --short=12 main
+--- stdout
+b8e9f50 Merge security 0.2.0
+cf40cd9 Release security 0.2.0, which asks each grant to name its access
+81faf73 Update the agent instructions
+b8e9f501c8b5
+exit 0
+
+[49] $ cd e2e/work && git fetch -q origin && git rev-parse --short=12 origin/main origin/HEAD
+--- stderr
+fatal: Needed a single revision
+exit 128
+
+[50] $ cd e2e/work && htmlspec evaluate --check --trusted origin/main
+--- stdout
+commitments: 4 held at origin/main (b8e9f501c8b5), read from Git and never from the working tree
+  security: the working tree's copy differs from origin/main's, which is the one in force
+add-user-invitations:
+  archive evaluation: stale (attempt 3 of 3)
+    stale: the trusted base holds security 0.2.0, and the attempt was asked 0.1.0
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.2.0: stale (was met)
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt again calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+1 change(s) checked, and 1 archive verdict(s) do not permit
+exit 1
+
+[51] $ cd e2e/work && git rev-parse origin/main origin/HEAD
+--- stdout
+b8e9f501c8b5763310ac6b1a4f1d78df9ff6d2ac
+b8e9f501c8b5763310ac6b1a4f1d78df9ff6d2ac
+exit 0
+
+[52] $ cd e2e/work && htmlspec archive add-user-invitations --check --trusted origin/main
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/specification.html
+  warning: review/unverified-requirement at req-an-administrator-invites: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-the-invited-person-accepts: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-each-grant-is-audited: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-an-invitation-is-stored-versioned: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-sending-and-accepting-are-observed: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+  warning: review/unverified-requirement at req-invitations-are-off-until-their-flag-is-on: no verification in this specification names this requirement. A specification records what the change established, so a requirement with nothing attesting to it states an intention rather than a result. Record the verification when the work reaches it; this never gates the work
+
+  0 errors, 6 warnings: the document is accepted
+  commitments: 4 held at origin/main (b8e9f501c8b5), read from Git and never from the working tree
+    security: the working tree's copy differs from origin/main's, which is the one in force
+  archive evaluation: stale (attempt 3 of 3)
+    stale: the trusted base holds security 0.2.0, and the attempt was asked 0.1.0
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.2.0: stale (was met)
+      applies: security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt again calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+--- stderr
+version 0.1.0 follows 0.0.0
+staging 0 runbook release(s), adopting publication at project version 0.1.0
+htmlspec: archival does not proceed while the archive evaluation is stale, and nothing overrides that, --yes included. Write the next attempt with `htmlspec evaluate add-user-invitations --stage archive --again`, say in `since` why, and answer every check against what was built
+exit 1
+
+[53] $ cd e2e/work && htmlspec status --change add-user-invitations | sed -n "1,9p"
+--- stdout
+  present proposal.html
+  present design.html
+  present tasks.html
+  present specification.html
+  12 of 12 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (b8e9f501c8b5), read from Git and never from the working tree
+    security: the working tree's copy differs from origin/HEAD's, which is the one in force
+  apply evaluation: stale (attempt 3 of 3)
+    stale: the trusted base holds security 0.2.0, and the attempt was asked 0.1.0
+exit 0
+
+[54] $ cd e2e/work && htmlspec evaluate add-user-invitations --stage archive --again --trusted origin/main
+--- stdout
+$SCRATCH/e2e/work/htmlspec/changes/add-user-invitations/evaluations/archive/4.json: wrote attempt 4 of the archive evaluation, against origin/main (b8e9f501c8b5), copying 4 commitment(s): persistence 0.1.0, rollout 0.1.0, security 0.2.0, telemetry 0.1.0. Judge whether each applies, answer each check of each one that applies, and read the verdict with `htmlspec status --change add-user-invitations`.
+exit 0
+
+[55] $ cd e2e/work && jq -c '{trusted, security: (.commitments[] | select(.name=="security") | {version, checks: [.checks[].id]})}' htmlspec/changes/add-user-invitations/evaluations/archive/4.json
+--- stdout
+{"trusted":{"named":"origin/main","revision":"b8e9f501c8b5763310ac6b1a4f1d78df9ff6d2ac"},"security":{"version":"0.2.0","checks":["verify-the-principal-is-named","verify-the-decision-is-enforced","verify-refusals-are-tested","verify-the-operation-is-audited","verify-the-access-is-named"]}}
+exit 0
+
+[56] $ cd e2e/work && jq --indent 2 -f <(cat ../answers/lib.jq ../answers/archive-common.jq ../answers/archive-4.jq) htmlspec/changes/add-user-invitations/evaluations/archive/4.json > ../.tmp && mv ../.tmp htmlspec/changes/add-user-invitations/evaluations/archive/4.json && htmlspec status --change add-user-invitations --trusted origin/main | sed -n '/archive evaluation/,$p'
+--- stdout
+  archive evaluation: eligible: 4 met, 0 not applicable (attempt 4 of 4)
+    persistence 0.1.0: met
+      applies: As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done). Met by task-2-4.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned). Met by task-2-3, req-an-invitation-is-stored-versioned.
+    rollout 0.1.0: met
+      applies: An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done). Met by task-2-5, req-invitations-are-off-until-their-flag-is-on.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them. Met by decision-stage-the-rollout.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done). Met by decision-the-rollback-turns-the-flag-off, task-2-6.
+    security 0.2.0: met
+      applies: security 0.2.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.
+      yes            Is the authorized principal named? (verify-the-principal-is-named): The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided. Met by req-an-administrator-invites, req-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done. Met by task-1-2, task-1-4.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done). Met by task-2-1.
+      yes            Is the operation audited? (verify-the-operation-is-audited): src/invitations/service.txt again calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited). Met by task-2-2, req-each-grant-is-audited.
+      yes            Is the access each grant gives named? (verify-the-access-is-named): Sending an invitation grants nothing until it is accepted, and accepting one makes the person a member of the workspace: decision-the-invited-person-accepts says so, and the specification's req-the-invited-person-accepts states it. That names the access the one grant gives. Met by decision-the-invited-person-accepts, req-the-invited-person-accepts.
+    telemetry 0.1.0: met
+      applies: As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done). Met by task-2-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done). Met by task-2-8.
+exit 0
+
+[57] $ cd e2e/work && htmlspec evaluate --check --trusted origin/main > /dev/null
+exit 0
+
+[58] $ cd e2e/work && htmlspec archive add-user-invitations --check --trusted origin/main > /dev/null 2>&1
+exit 0
+
+[59] $ cd e2e/work && git add -A && git commit -q -m "Evaluate the invitations against security 0.2.0" && git log --oneline -1 && git status --porcelain
+--- stdout
+3b7b96e Evaluate the invitations against security 0.2.0
+exit 0
+
+[note] Case 8. Each attempt's sha256 now, beside the digest recorded for it in this log when it was
+answered (calls 12, 17, 30, and 45), and the digest every later attempt of its stage sealed.
+
+[60] $ cd e2e/work && bash ../case8.sh
+--- stdout
+apply/1.json 1548d285f408b2d279619b95ade07f066e5325721bd82379deda50684d1fc5a7 recorded:same sealed-by: 2:same 3:same
+apply/2.json 54c5c4821f89438815dce0cadf648a5964abdbc48d5013d0a587948b4c8a6650 recorded:same sealed-by: 3:same
+apply/3.json b2fc1143e16c718a6c77f97f05148cc8665b6560253506aed420512266809bc2 recorded:same sealed-by: 4:DIFFERS 3:DIFFERS
+archive/1.json 617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49 recorded:same sealed-by: 2:same 3:same 4:same
+archive/2.json 86a2df74a62cdf2724b18c1a8a923bd20b6811b453bbf7cdbf9e9ba3d2043855 recorded:same sealed-by: 3:same 4:same
+archive/3.json fc60d437d4fc8b273a761f4e98f65d16b63ad6caf6367bf1cb967695496c8368 recorded:same sealed-by: 4:same
+archive/4.json d096314e82549dd2350a51d140205ce37a883cbc7cfd92caa62d0504d0723135 recorded:none, current sealed-by: 5:DIFFERS 4:DIFFERS
+--- stderr
+jq: error: Could not open file htmlspec/changes/add-user-invitations/evaluations/apply/4.json: No such file or directory
+jq: error: Could not open file htmlspec/changes/add-user-invitations/evaluations/archive/5.json: No such file or directory
+exit 0
+
+[61] $ cd e2e/work && for f in htmlspec/changes/add-user-invitations/evaluations/*/*.json; do printf '%s: ' $f; jq -r '.since // "null (attempt 1)"' $f; done
+--- stdout
+htmlspec/changes/add-user-invitations/evaluations/apply/1.json: null (attempt 1)
+htmlspec/changes/add-user-invitations/evaluations/apply/2.json: Attempt 1 left ten checks no. The design gained decision-the-invited-person-accepts, decision-each-grant-is-audited, decision-an-invitation-is-stored, decision-invitations-are-measured, decision-invitations-ship-behind-a-flag, and decision-the-rollback-turns-the-flag-off, and the tasks gained task-1-4 and task-2-1 to task-2-8, each naming its files and its test. Nothing was changed for rollout's verify-the-rollout-is-staged: the stages and who widens each are facts the person holds, and none has been given.
+htmlspec/changes/add-user-invitations/evaluations/apply/3.json: The person gave the rollout's stages and who widens each, which attempt 2's no to rollout's verify-the-rollout-is-staged asked for. The design gained decision-stage-the-rollout, which records them and says the person gave them. The proposal and the tasks are unchanged.
+htmlspec/changes/add-user-invitations/evaluations/archive/1.json: null (attempt 1)
+htmlspec/changes/add-user-invitations/evaluations/archive/2.json: The two lines of src/invitations/service.txt that call audit.record, when an invitation is sent and when one is accepted, were removed after attempt 1, which made it stale. Every check was answered again against what is built now.
+htmlspec/changes/add-user-invitations/evaluations/archive/3.json: Attempt 2's no to security's verify-the-operation-is-audited was met by restoring the two calls to audit.record in src/invitations/service.txt, so the working tree is again what attempt 1 evaluated and attempt 2's fingerprint no longer matches. Every check was answered again against what is built now.
+htmlspec/changes/add-user-invitations/evaluations/archive/4.json: origin/main gained security 0.2.0, which adds req-name-the-access-granted and its check verify-the-access-is-named, so attempt 3, asked security 0.1.0, is stale. Nothing in the change or its source was edited. Every check was answered again, the new one included.
+exit 0
+
+[note] Call 60's lines for apply/3.json and archive/4.json are a fault in case8.sh, not in the
+attempts: macOS's `seq 4 3` counts down, so the script looked for seals of each stage's current
+attempt in attempts that do not exist, and jq said so. Nothing seals a current attempt. The script
+now skips that loop for the current attempt, and call 62 runs it again.
+
+[62] $ cd e2e/work && bash ../case8.sh
+--- stdout
+apply/1.json 1548d285f408b2d279619b95ade07f066e5325721bd82379deda50684d1fc5a7 recorded:same sealed-by: 2:same 3:same
+apply/2.json 54c5c4821f89438815dce0cadf648a5964abdbc48d5013d0a587948b4c8a6650 recorded:same sealed-by: 3:same
+apply/3.json b2fc1143e16c718a6c77f97f05148cc8665b6560253506aed420512266809bc2 recorded:same sealed-by: none
+archive/1.json 617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49 recorded:same sealed-by: 2:same 3:same 4:same
+archive/2.json 86a2df74a62cdf2724b18c1a8a923bd20b6811b453bbf7cdbf9e9ba3d2043855 recorded:same sealed-by: 3:same 4:same
+archive/3.json fc60d437d4fc8b273a761f4e98f65d16b63ad6caf6367bf1cb967695496c8368 recorded:same sealed-by: 4:same
+archive/4.json d096314e82549dd2350a51d140205ce37a883cbc7cfd92caa62d0504d0723135 recorded:none, current sealed-by: none
+exit 0
+
+[63] $ cd e2e/work && htmlspec status --change add-user-invitations --json | jq -c ".commitments.stages | map_values({verdict, attempt, attempts, findings: [.findings[]?.rule]})"
+--- stdout
+{"apply":{"verdict":"stale","attempt":3,"attempts":3,"findings":["stale","stale","stale"]},"archive":{"verdict":"eligible","attempt":4,"attempts":4,"findings":[]}}
+exit 0
+
+[64] $ cd e2e/work && for f in apply/1 apply/2 archive/2; do printf '%s: ' $f; jq -c '[.commitments[] | .name as $c | .checks[] | select(.answer == "no") | "\($c) \(.id)"]' htmlspec/changes/add-user-invitations/evaluations/$f.json; done
+--- stdout
+apply/1: ["persistence verify-the-round-trip-is-tested","persistence verify-the-stored-shape-is-versioned","rollout verify-the-feature-is-flagged","rollout verify-the-rollout-is-staged","rollout verify-the-rollback-is-planned","security verify-the-principal-is-named","security verify-refusals-are-tested","security verify-the-operation-is-audited","telemetry verify-each-operation-emits-a-metric","telemetry verify-each-failure-is-logged"]
+apply/2: ["rollout verify-the-rollout-is-staged"]
+archive/2: ["security verify-the-operation-is-audited"]
+exit 0
+
+[65] $ cd e2e/work && git log --oneline origin/add-user-invitations..HEAD
+--- stdout
+3b7b96e Evaluate the invitations against security 0.2.0
+5d3f172 Evaluate the invitations again, with the audit call
+a7eaf8e Evaluate the invitations as built
+7bbf5f1 Build the invitations, specify them, and raise the version
+abab7f1 Plan the invitations against the commitments
+exit 0
+

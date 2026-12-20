@@ -1,0 +1,218 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 2,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:9319af2c6bea854c103a1afa9fbe40297cd7228a8bf9548eed0636429c936d44"
+    }
+  ],
+  "since": "Attempt 1 answered all eleven checks no. The design now decides who may accept an invitation and how the service checks the token (decision-the-invited-person-accepts, decision-the-service-checks-the-token), holds each invitation in a versioned stored shape (decision-an-invitation-is-held-until-accepted), audits each invitation and each acceptance (decision-each-grant-is-audited), measures both operations and logs their failures (decision-each-operation-is-observed), ships both behind a flag that is off by default (decision-invitations-ship-behind-a-flag), and states the rollback (decision-the-rollback-turns-the-flag-off). The tasks add task-0-1, task-1-4, task-2-1, task-2-2, task-3-1 to task-3-4, task-4-1, task-4-2, task-5-1, task-5-2, and task-6-1 to build and test them. The rollout's stages and who widens each are still not named.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "4c7c614cfd58595393387e39e4e444a665e5510d",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:b560266e05ada79c7b438bd4cbc8e26197041f1289c91dc392e6c4add139617b",
+      "paths": 53
+    },
+    "documents": {
+      "proposal.html": "sha256:d44b4efb31b8323aa30e71566fa1dbb9cd92521e0d91a22baaf047e80a80b18c",
+      "design.html": "sha256:788b968005ebc48d263746013d0118c9656c5078300f48dc3eea8476749e2144",
+      "tasks.html": "sha256:7897bbc38938156b126f1902b8ca4d7e90997a8b71c13892569bd8c45bd6e521"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": "yes",
+          "account": "The change persists two new types. task-2-2 writes the stored invitation and reads it back unchanged, and task-4-2 reads both audit records back unchanged after an invitation and its acceptance. The access accepting gives is a type the workspace already stores, and the design says the change does not alter its shape.",
+          "metBy": [
+            "task-2-2",
+            "task-4-2"
+          ]
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": "yes",
+          "account": "decision-an-invitation-is-held-until-accepted and decision-each-grant-is-audited give both new stored shapes a version. task-2-1 makes the invitation's reader check it before reading the rest, task-4-1 does the same for the audit record's reader, and task-2-2 tests that a version the reader does not know is refused.",
+          "metBy": [
+            "decision-an-invitation-is-held-until-accepted",
+            "decision-each-grant-is-audited",
+            "task-2-1",
+            "task-4-1",
+            "task-2-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "decision-invitations-ship-behind-a-flag puts both endpoints behind the flag invitations, off by default, and task-0-1 builds the flag before any other task.",
+          "metBy": [
+            "decision-invitations-ship-behind-a-flag",
+            "task-0-1"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "no",
+          "account": "The design still names no stage of the rollout and no one who widens one. Its Not decided yet section records the gap, because the stages and the people who widen them are the change owner's to name and nothing in the change or the repository says who they are.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-the-rollback-turns-the-flag-off states the rollback: turning invitations off returns customers to the earlier behaviour. task-6-1 tests that with the flag off both endpoints answer as a route that does not exist, and nothing is sent, stored, or granted.",
+          "metBy": [
+            "decision-the-rollback-turns-the-flag-off",
+            "task-6-1"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": "yes",
+          "account": "decision-administrators-invite names who may invite: an administrator of the workspace. decision-the-invited-person-accepts names who may accept: the person the invitation was sent to, shown by the token it carried to their address.",
+          "metBy": [
+            "decision-administrators-invite",
+            "decision-the-invited-person-accepts"
+          ]
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": "yes",
+          "account": "task-1-2 builds the administrator check in the invitation service, as decision-the-service-checks decides, and task-3-2 builds the token check in the same service, as decision-the-service-checks-the-token decides. The invitation service holds the invitations and writes the access, and neither check is left to the caller.",
+          "metBy": [
+            "decision-the-service-checks",
+            "decision-the-service-checks-the-token",
+            "task-1-2",
+            "task-3-2"
+          ]
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": "yes",
+          "account": "task-1-4 tests that a caller who is not an administrator is refused, with nothing sent, stored, or audited. task-3-4 tests that a token the service does not hold, and a token already accepted, are each refused with no access granted.",
+          "metBy": [
+            "task-1-4",
+            "task-3-4"
+          ]
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": "yes",
+          "account": "decision-each-grant-is-audited decides an audit record for each invitation and each acceptance, naming who acted and what changed. task-4-1 writes both records, and task-4-2 reads them back and tests that a refused request leaves none.",
+          "metBy": [
+            "decision-each-grant-is-audited",
+            "task-4-1",
+            "task-4-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "task-5-1 gives invitations.invite and invitations.accept each a call counter and a duration timer, as decision-each-operation-is-observed decides, and tests that both are read after a call of each.",
+          "metBy": [
+            "decision-each-operation-is-observed",
+            "task-5-1"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "task-5-2 logs each failure of either operation with the operation's name and what failed: a refused caller, an unknown or accepted token, or the sender or the store failing. It tests the line when the sender is down.",
+          "metBy": [
+            "decision-each-operation-is-observed",
+            "task-5-2"
+          ]
+        }
+      ]
+    }
+  ]
+}

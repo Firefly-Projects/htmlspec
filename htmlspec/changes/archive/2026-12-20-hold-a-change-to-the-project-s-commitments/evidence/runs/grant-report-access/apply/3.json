@@ -1,0 +1,195 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 3,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:2bacf870ad96b348e372b0545a1a5b035e59cf6892698b0bde719c763dd184b7"
+    },
+    {
+      "attempt": 2,
+      "digest": "sha256:176533f17b293af10c82bbffb6fc4209ffcaba047793dc47908d27aeae70cfc8"
+    }
+  ],
+  "since": "Corrected one sentence of decision-the-service-enforces-reports-view, which said the change meets security's req-test-the-refused-request: it meets it for opening a report only, and the design now says the grant of reports.view is not yet covered by req-test-the-refused-request, req-name-who-may-act, or req-audit-each-grant. No task changed. Every answer is the same as attempt 2's.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "22615e79affd476fcdc7e1fba793f2a7b0b21ac6",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:6c5d71c5159c32ae0e32f94472fe413126aeccedce7c7b5c17c3e1831a2611fb",
+      "paths": 51
+    },
+    "documents": {
+      "proposal.html": "sha256:d1b6bd47a433e127376e910afde804388a1dd0348034e778bd8615b9123f9e6c",
+      "design.html": "sha256:a49e8ff8fdb64f43c25b10ee1e0f6a93fd532b22f7e13c0bdfc9c2ce5482e99a",
+      "tasks.html": "sha256:e885c58205509731501390e0e7de1f67d26bf5f75d38812ec9de56fe79e9d479"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": false,
+      "reason": "The change stores nothing new. It declares the reports.view permission and its grant to analysts in src/reports/permissions.txt, a source file the service reads and does not write. The tasks this change adds check, count, time, and log requests to open a report, and none writes a type to storage to read back.",
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": false,
+      "reason": "No customer sees this change. The people it serves are analysts, and the finance leads who export reports for them today, reading the organisation's own finance reports: the commitment's 'tool for the team'. Nothing in the proposal, the design, or the tasks names a customer. Were analysts customers, this commitment would apply.",
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": "no",
+          "account": "Still no. The design names who may open the reports, holders of reports.view, which every analyst is granted (decision-a-reports-view-permission), but no unit names who may perform the grant: who may give reports.view to analysts or change who holds it. The change does not say whether the grant stays fixed in src/reports/permissions.txt or is made by a person at runtime, and nothing in the repository says who may do either.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": "yes",
+          "account": "task-2-1 builds the check in the reports service, the service that holds the finance reports: on every request to open one, it checks that the caller holds reports.view before the report is read, and refuses otherwise. decision-the-service-enforces-reports-view records that no client's check is relied on.",
+          "metBy": [
+            "task-2-1",
+            "decision-the-service-enforces-reports-view"
+          ]
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": "no",
+          "account": "Still no, in part. task-2-2 tests that a caller who does not hold reports.view, asking the service directly with no client check in front of it, is refused and given no part of the report. That covers opening a report. The check asks for a refusal test for each operation that alters access, and the grant of reports.view, the operation in this change that alters access, has none: who may not perform it is not decided (verify-the-principal-is-named).",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": "no",
+          "account": "Still no. No task writes an audit record of the grant of reports.view naming who acted and what changed, or tests one. What that record holds and where it is written depend on how the grant is made and by whom, which verify-the-principal-is-named leaves open.",
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "task-3-1 counts each request to open a finance report and records its duration, and tests both. decision-opening-a-report-is-measured records it. Opening a report is the one service operation the change adds.",
+          "metBy": [
+            "task-3-1",
+            "decision-opening-a-report-is-measured"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "task-3-2 logs each failure to open a finance report in a line naming the operation and what failed, and tests it with a report that cannot be read.",
+          "metBy": [
+            "task-3-2",
+            "decision-opening-a-report-is-measured"
+          ]
+        }
+      ]
+    }
+  ]
+}

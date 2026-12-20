@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <meta content="1.0.0" name="htmlspec-version">
+    <meta content="tasks" name="htmlspec-kind">
+    <meta content="0.5.0" name="htmlspec-runbook-release">
+    <title>publish run: v1.4.0</title>
+    <style>
+      @layer htmlspec-fallback {
+        body { margin: 0; padding: 2rem max(1rem, calc((100% - 44rem) / 2)); background: #fdfcfa; color: #1a1a1a; font-family: Charter, Georgia, "Times New Roman", Times, serif; font-size: 1.0625rem; line-height: 1.55; }
+        code, kbd, samp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; }
+        pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.8rem; line-height: 1.45; background: #f2efe9; border-left: 2px solid #d6d2ca; padding: 0.7rem 0.9rem; margin: 0.4rem 0; overflow-x: auto; }
+        .hs-skip-link { position: absolute; left: -9999px; top: 0; }
+        .hs-skip-link:focus { left: 1.5rem; top: 1.5rem; }
+      }
+    </style>
+    <link href="../../../assets/sha256-03627137bcbb81c9/htmlspec.css" rel="stylesheet">
+    <link href="../../../assets/sha256-04ac9a24fc436a87/htmlspec-print.css" media="print" rel="stylesheet">
+  </head>
+  <body>
+    <a class="hs-skip-link" href="#hs-content">Skip to content</a>
+    <div class="hs-page">
+      <header class="hs-masthead">
+        <h1>publish run: v1.4.0</h1>
+        <p>What one run of the publish procedure did, at the 0.5.0 release of that runbook. The steps are copied from the runbook as they stood when this run started, so this record says which version of the procedure ran; their states advance here rather than in the runbook. The 7 requirements below are copied for the same reason and because a reference from a runbook's documents resolves within the document that makes it.</p>
+        <dl class="hs-meta">
+          <dt>Kind</dt>
+          <dd><span class="hs-kind">tasks</span></dd>
+          <dt>Contract</dt>
+          <dd>1.0.0</dd>
+          <dt>Subject</dt>
+          <dd>publish run: v1.4.0</dd>
+        </dl>
+      </header>
+      <main class="hs-main" id="hs-content">
+        <section id="hs-what-this-consumes">
+          <h2>What this procedure consumes</h2>
+          <p>None of these is a step somebody performs, so none is a task unit. A runbook has no notion of an input, so they are prose, as the release runbook's are.</p>
+          <ul>
+            <li><strong>A release whose change is archived and merged</strong> into this repository's <code>main</code>, with <code>X.Y.Z</code> its version. The release runbook prepared it inside the change.</li>
+            <li><code>cargo</code> and <code>rustc</code>, from the development shell <code>flake.nix</code> pins, which the specification declares for preflight. <code>cargo</code> builds and runs the export, the private workspace <code>publish/Cargo.toml</code> that <code>publish/export</code> launches, and the tools the steps run as <code>cargo xtask</code>, and the export builds the exported tree and runs <code>scripts/check</code> inside it. <code>nix develop</code> supplies both.</li>
+            <li><code>git</code>, with this clone's hooks installed by <code>scripts/install-hooks</code>, so <code>git config core.hooksPath</code> prints <code>.githooks</code>.</li>
+            <li><code>gh</code>, signed in as an account that may change the public repository's rulesets and create its refs, and that may merge its pull requests. The export pushes as that account, with <code>gh</code>'s credentials, so <code>git</code> needs none of its own for GitHub.</li>
+            <li><code>nix</code> and <code>brew</code>, for step 8, and a crates.io login as <code>smurphy8</code>, the crates' owner, for step 7 on the first release.</li>
+            <li><strong>HOMEBREW_TAP_TOKEN expires around 2027-01-16.</strong> A release after that date fails at the tap job, after the crates are published. Renew the token first, or renew it when the tap job fails and run the job again.</li>
+            <li><strong>A person to give the go</strong> at steps 3, 4, 5, 7, and 9, before each one's first write, at step 6 before each rerun or a renewed secret, at step 8 before the Homebrew installation, and at step 2 before pushing a readiness pull request. The run quotes their words in the note of each step the go allows. A go is the person's own words, typed in the session that works the run after it stopped and asked.</li>
+          </ul>
+          <p>A run starts with <code>htmlspec preflight publish</code>, inside <code>nix develop</code>, and then <code>htmlspec run publish --as vX.Y.Z</code>, which writes the run's record beneath <code>htmlspec/runbooks/publish/runs/</code>. The record is untracked until step 9 commits it, and the export counts only tracked changes as a dirty tree, so the record never stops the export.</p>
+        </section>
+        <section id="hs-tasks">
+          <h2>Tasks</h2>
+          <p>Each step is one unit of work, so a state change is a change to one unit rather than to a list. These nine stay <code>todo</code> in this document, because this is the canonical procedure and nobody works it: a run copies the document and advances the states in the copy. <code>SOURCE</code> is the private commit being published, <code>TREE</code> the exported tree a person reviewed, <code>MERGE</code> the public commit that merged it, and <code>vX.Y.Z</code> the release's tag.</p>
+          <ul>
+            <li class="task" id="task-start-from-the-archived-release" data-change="unchanged" data-state="done">
+              <h3>Start from the archived release <span class="hs-id">task-start-from-the-archived-release</span></h3>
+              <p data-field="note">Run <code>git fetch origin</code>, and record <code>SOURCE</code> as what <code>git rev-parse origin/main</code> prints. Confirm that the archive records the version: <code>git grep -l -E '^X\.Y\.Z$' SOURCE -- 'htmlspec/changes/archive/*/VERSION'</code> prints the release's archived change, and <code>git show SOURCE:Cargo.toml</code> declares <code>version = "X.Y.Z"</code>. Stop if either does not. <code>git status --porcelain --untracked-files=no</code> prints nothing, because the export refuses a tracked change.</p>
+              <p data-field="note">2026-11-12: <code>SOURCE</code> is <code>fc15d41db6f7f6d6126fc11313465253b04944dd</code>, pull request 112's merge. The archive's <code>2026-11-12-work-runbooks-through-agent-workflows/VERSION</code> reads <code>1.4.0</code>, <code>Cargo.toml</code> declares <code>version = "1.4.0"</code>, and the porcelain status printed nothing. Preflight was ready inside <code>flake.nix</code>'s <code>default</code> shell, for publish 0.5.0. This release carries 1.3.3, whose run stopped after its step 2, and it is the first worked with the <code>run</code> workflow.</p>
+            </li>
+            <li class="task" id="task-review-the-export" data-change="unchanged" data-state="done">
+              <h3>Review the exact export privately <span class="hs-id">task-review-the-export</span></h3>
+              <p data-field="note">Run <code>publish/export --ref SOURCE</code>, the export's local review. It builds the export commit in a scratch repository and keeps it, runs the suite inside the exported tree, changes nothing public, and prints <code>tree:</code> followed by <code>TREE</code>, with the command that shows what would be published. Read the whole diff that command shows, not only its <code>--stat</code>. Record <code>TREE</code>. Where the export refuses files added or changed since their read, read each file it names against <code>publish/READINESS.md</code>'s list, and record each path's read at the content the refusal names, with the reader and the date. Where <code>READINESS.md</code> at <code>SOURCE</code> carries no sign-off, the contributor signs it after reading it and the diff. Either lands through a pull request into <code>main</code>, with the <code>skip-changelog</code> label: stop for a go before pushing its branch, show the contributor the reads or the sign-off it carries, ask whether to push it, open the pull request, and merge it, and quote their words in this step's note. Then the run takes step 1 again, because the export reads the readiness record at <code>SOURCE</code>. <code>publish/</code> never crosses, so the new <code>SOURCE</code> exports the same <code>TREE</code>. On the first run the public repository is empty, and this review shows the bootstrap commit alone: <code>README.md</code> and <code>LICENSE</code>.</p>
+              <p data-field="note">2026-11-12: <code>TREE</code> is <code>e7b41209070202c5e331c1a50c0387774a7deeaf</code>, an export of <code>SOURCE</code> on the public <code>main</code>, <code>9ccb5fd4dcdf</code>: 105 files changed, 13,419 lines added and 219 removed, among them the archived change that adds the <code>runbook</code>, <code>run</code>, and <code>review</code> workflows, the archived 1.3.3 change it carries, and the v1.3.3 run's record. The export read the sign-off, found every read current, left <code>publish</code> behind (no file under it in the tree), scanned clean, accepted its own title, and passed all 14 checks inside the exported tree, inside <code>flake.nix</code>'s <code>default</code> shell. Its commit's subject is <code>Export htmlspec 1.4.0 from fc15d41db6f7</code>, and <code>TREE</code> is the tree the change's last rehearsal produced against a copy of the public <code>main</code>. I read the 1.4.0 changelog entry the release notes come from, and swept every added line: no personal name, private project or repository, account number, token, or path on this machine; the one email address is the reserved <code>dry-run@example.invalid</code>, and <code>smurphy8</code>, the crates' owner, appears only where earlier records already name it. No readiness pull request was needed.</p>
+              <p data-field="note">2026-11-12, after the review: the rehearsal the note above names was an export dry run of <code>29727e7</code>, the head of private pull request 112, run with <code>--dry-run</code> against a read-only copy of the public <code>main</code> at <code>9ccb5fd4dcdf</code>; it printed tree <code>e7b41209070202c5e331c1a50c0387774a7deeaf</code>. <code>git rev-parse 29727e7^{tree} fc15d41^{tree}</code> prints <code>242c6d99d3b4ced0db342f5941a3f6eee04032a4</code> for both, so <code>SOURCE</code> exports what <code>29727e7</code> did. That rehearsal is reported only in this session, by the agent that ran it. The archived change's task 9.3 and pull request 112's body record an earlier rehearsal, of <code>edf8990</code>, whose tree <code>1bffbdbbb3471e7a1398cf1c4b4aca5db6cea18f</code> differs, because commits after <code>edf8990</code> changed exported files.</p>
+              <p data-field="deviation">The diff was searched rather than read whole. <code>git diff refs/publish/main publish/fc15d41db6f7</code> in the export's scratch repository gave 13,419 added lines. Those were searched with <code>grep -i -E</code> for private project and customer names, personal names and email addresses, credential prefixes, paths on this machine, and twelve-digit account numbers, and every email address in them was listed. The 1.4.0 changelog entry was read whole. Removed lines were not read.</p>
+            </li>
+            <li class="task" id="task-bootstrap-the-public-repository" data-change="unchanged" data-state="dropped">
+              <h3>First run only: bootstrap the public repository <span class="hs-id">task-bootstrap-the-public-repository</span></h3>
+              <p data-field="note">Only while <code>gh repo view Firefly-Projects/htmlspec --json isEmpty --jq .isEmpty</code> prints <code>true</code>. Otherwise mark this step dropped, with the reason that the public repository already has its <code>main</code>. Stop for a go before the first command: show the contributor step 2's <code>TREE</code> and the account <code>gh</code> is signed in as, ask whether to switch the ruleset off and bootstrap, and quote their words in this step's note. In order: <code>gh api -X PUT repos/Firefly-Projects/htmlspec/rulesets/25362895 -f enforcement=disabled</code>; <code>publish/export --ref SOURCE --bootstrap --reviewed TREE</code>, with step 2's tree, which prints <code>pushing as LOGIN</code> before it pushes, and the run records the account it names; <code>gh api -X PUT repos/Firefly-Projects/htmlspec/rulesets/25362895 -f enforcement=active</code>, at once, whatever the bootstrap reported. Then <code>gh api repos/Firefly-Projects/htmlspec/rulesets/25362895 --jq .enforcement</code> must print <code>active</code>. Stop the run if it prints anything else. The ruleset is off for the one push and no longer.</p>
+              <p data-field="reason">2026-11-12: <code>gh repo view Firefly-Projects/htmlspec --json isEmpty --jq .isEmpty</code> printed <code>false</code>: the public repository already has its <code>main</code>, <code>9ccb5fd4dcdf</code>, from the v1.3.2 run.</p>
+            </li>
+            <li class="task" id="task-push-the-export-and-merge-it" data-change="unchanged" data-state="done">
+              <h3>Push the export and merge it <span class="hs-id">task-push-the-export-and-merge-it</span></h3>
+              <p data-field="note">On the first run, review again first. <code>publish/export --ref SOURCE</code> now builds the whole export on the bootstrapped <code>main</code>, so read its diff and take its <code>TREE</code>. On a later run, step 2's tree is this one. Stop for a go before the push: show the contributor <code>TREE</code> and the review's summary, ask whether to push the export and merge it once its checks pass, and quote their words in this step's note. Where the go names the push alone, ask again before the merge. Run <code>publish/export --ref SOURCE --push --reviewed TREE</code>, which prints <code>pushing as LOGIN</code> before it pushes, opens a pull request on <code>Firefly-Projects/htmlspec</code>, and prints its address. Record the account it names. Wait for its checks to pass, which in the public repository include all four builds and the formula whenever the export changes what the builds read, and merge it as a squash. Record <code>MERGE</code>, the output of <code>gh pr view NUMBER --repo Firefly-Projects/htmlspec --json mergeCommit --jq .mergeCommit.oid</code>. <code>gh api repos/Firefly-Projects/htmlspec/commits/MERGE --jq .commit.tree.sha</code> must print <code>TREE</code>, because what was merged is exactly what was reviewed.</p>
+              <p data-field="note">2026-11-12: asked in this session, after showing <code>TREE</code> and the review's summary, whether to push the export and merge it once its checks pass, the contributor typed: “Should I push the export and merge it once its checks pass? yes”. The words name the push and the merge, not the tag.</p>
+              <p data-field="note">2026-11-12: <code>--push</code> printed <code>pushing as smurphy8</code> before it reached the target, rebuilt the export, found the same <code>TREE</code>, pushed with <code>gh</code>'s credentials, and opened <a href="https://github.com/Firefly-Projects/htmlspec/pull/9">Firefly-Projects/htmlspec#9</a>, titled <code>Export htmlspec 1.4.0 from fc15d41db6f7</code>, whose head <code>a3bcef277964</code> holds <code>TREE</code>.</p>
+              <p data-field="note">2026-11-12: <code>guard</code>, <code>check</code>, <code>check-without-nix</code>, <code>verify</code>, <code>plan</code>, all four builds, <code>sums</code>, and <code>formula</code> passed; <code>install</code>, <code>install-homebrew</code>, <code>suite</code>, <code>release</code>, <code>crates</code>, and <code>tap</code> skipped, as they do on a pull request. On the go quoted above, it was merged as a squash: <code>MERGE</code> is <code>b6c021ef97125b83a66b52f3734fecb4a0f952b8</code>, and <code>gh api repos/Firefly-Projects/htmlspec/commits/MERGE --jq .commit.tree.sha</code> printed <code>e7b41209070202c5e331c1a50c0387774a7deeaf</code>, which is <code>TREE</code>. GitHub deleted the pull request's branch at the merge, leaving only <code>main</code>.</p>
+            </li>
+            <li class="task" id="task-tag-the-merge-commit" data-change="unchanged" data-state="done">
+              <h3>Tag the public merge commit through the API <span class="hs-id">task-tag-the-merge-commit</span></h3>
+              <p data-field="note">Stop for a go before the tag: show the contributor <code>MERGE</code> and <code>vX.Y.Z</code>, ask whether to tag, and quote their words in this step's note. A go given at step 4 allows this step only where its words name the tag, and it is then quoted again in this step's note, saying it was given at step 4. Run <code>gh api repos/Firefly-Projects/htmlspec/git/refs -f ref=refs/tags/vX.Y.Z -f sha=MERGE</code>. Within a few minutes, <code>gh run list --repo Firefly-Projects/htmlspec --workflow release.yml</code> must show a run for <code>vX.Y.Z</code>. Stop the run if none appears, and decide between deleting and recreating the tag and starting the workflow by hand. Never push a tag from this repository, whatever happens here. A private tag, where a contributor wants one, is named <code>private/vX.Y.Z</code>.</p>
+              <p data-field="note">2026-11-12: asked in this session, after showing <code>MERGE</code>, <code>b6c021ef97125b83a66b52f3734fecb4a0f952b8</code>, and <code>v1.4.0</code>, and saying the tag starts the release workflow that publishes the crates, whether to tag <code>v1.4.0</code> on <code>MERGE</code>, the contributor typed: “yes”. A read of <code>refs/tags/v1.4.0</code> found none before the tag.</p>
+              <p data-field="note">2026-11-12: <code>gh api repos/Firefly-Projects/htmlspec/git/refs -f ref=refs/tags/v1.4.0 -f sha=MERGE</code> made <code>refs/tags/v1.4.0</code> at <code>b6c021ef9712</code>. Within 30 seconds <code>gh run list --repo Firefly-Projects/htmlspec --workflow release.yml</code> showed run <a href="https://github.com/Firefly-Projects/htmlspec/actions/runs/43264915033">43264915033</a> for <code>v1.4.0</code>. No tag was pushed from this repository.</p>
+            </li>
+            <li class="task" id="task-watch-the-release-workflow" data-change="unchanged" data-state="done">
+              <h3>Watch the release workflow to its end <span class="hs-id">task-watch-the-release-workflow</span></h3>
+              <p data-field="note">Run <code>gh run watch RUN --repo Firefly-Projects/htmlspec --exit-status</code>. Watching writes nothing. Stop for a go before any rerun and before renewing <code>HOMEBREW_TAP_TOKEN</code>: name the job, why it failed, and what running it again publishes, ask whether to go on, and quote their words in this step's note. Rerun one job per go, by its id, which <code>gh run view RUN --repo Firefly-Projects/htmlspec --json jobs --jq '.jobs[] | "\(.databaseId) \(.name) \(.conclusion)"'</code> lists: <code>gh run rerun RUN --failed</code> would rerun every failed job at once, so a go for one would rerun another. A rerun of the crates job publishes the crates it had not reached. If the crates job stops partway, run it again with <code>gh run rerun RUN --repo Firefly-Projects/htmlspec --job ID</code>: its publisher, <code>xtask publish-crates</code>, skips each crate already published and waits out the rate limit. If the tap job fails because <code>HOMEBREW_TAP_TOKEN</code> expired, renew it with <code>gh secret set HOMEBREW_TAP_TOKEN --repo Firefly-Projects/htmlspec</code> and run the job again. A failed <code>install</code> or <code>install-homebrew</code> job does not stop the run: they run the README's install commands against the published release, so publication has already happened and running them again cannot change it. Carry their result to step 8. When one failed for a reason that is not the README's, such as "latest is not vX.Y.Z" after its five minutes or a network error, run that job again with <code>gh run rerun RUN --repo Firefly-Projects/htmlspec --job ID</code>, on its own go, and record the rerun and its result. Record the run's address and each job's result.</p>
+              <p data-field="note">2026-11-12: run <a href="https://github.com/Firefly-Projects/htmlspec/actions/runs/43264915033">43264915033</a> ended in success on its first attempt, so no job was rerun and no go was asked. <code>verify</code>, <code>suite</code>, all four builds, <code>sums</code>, <code>formula</code>, <code>release</code>, <code>crates</code>, <code>tap</code>, both install jobs (<code>ubuntu-24.04</code> and <code>ubuntu-24.04-arm</code>), and <code>install-homebrew</code> each succeeded; <code>plan</code> was skipped, as on a tag. crates.io holds all six crates at 1.4.0, the tap's commit <code>e4728362dff0</code> is <code>htmlspec 1.4.0</code>, and <code>v1.4.0</code> is the repository's latest release, with its four tarballs and <code>SHA256SUMS</code>.</p>
+              <p data-field="note">2026-11-12, after the review: the crates come from the <code>crates</code> job's log, <code>gh run view 43264915033 --repo Firefly-Projects/htmlspec --job 131354389355 --log</code>, which prints an <code>ok</code> line at 1.4.0 for <code>htmlspec-schema</code>, <code>htmlspec-parse</code>, <code>htmlspec-assets</code>, <code>htmlspec-format</code>, <code>htmlspec-validate</code>, and <code>htmlspec-cli</code>, and ends <code>every crate is published at 1.4.0</code>. The tap commit is in <code>Firefly-Projects/homebrew-tap</code>: <code>gh api repos/Firefly-Projects/homebrew-tap/commits/e4728362dff0 --jq .commit.message</code> prints <code>htmlspec 1.4.0</code>.</p>
+            </li>
+            <li class="task" id="task-add-the-co-owner" data-change="unchanged" data-state="dropped">
+              <h3>First release only: add the co-owner <span class="hs-id">task-add-the-co-owner</span></h3>
+              <p data-field="note">Only on the release that first published the crates. Otherwise mark this step dropped, with the reason that the team already owns them. Stop for a go before the first <code>cargo owner --add</code>: name the team and the six crates, ask whether to add the owner, and quote their words in this step's note. Signed in to crates.io as <code>smurphy8</code>, a member of the team, and with <code>CARGO_HTTP_USER_AGENT</code> set to what <code>cargo xtask facts user-agent</code> prints, so no request names a person or a machine, run <code>cargo owner --add github:Firefly-Projects:firefly-developers CRATE</code> for each of <code>htmlspec-schema</code>, <code>htmlspec-parse</code>, <code>htmlspec-assets</code>, <code>htmlspec-format</code>, <code>htmlspec-validate</code>, and <code>htmlspec-cli</code>. Then <code>cargo owner --list CRATE</code> names the team for each of the six.</p>
+              <p data-field="reason">2026-11-12: this release did not first publish the crates. The v1.0.0 run added <code>github:firefly-projects:firefly-developers</code> to all six.</p>
+            </li>
+            <li class="task" id="task-check-each-channel" data-change="unchanged" data-state="done">
+              <h3>Check each channel <span class="hs-id">task-check-each-channel</span></h3>
+              <p data-field="note">Each must print <code>htmlspec X.Y.Z</code> and its revision, and the record holds what each printed. Run each binary by its full path, so a copy installed another way earlier on the path cannot answer instead. The flake: <code>nix run github:Firefly-Projects/htmlspec/vX.Y.Z -- --version</code>. Homebrew installs into the machine, so stop for a go before it: name the formula and the version, ask whether to install it, and quote their words in this step's note. Then <code>brew install Firefly-Projects/tap/htmlspec</code>, then <code>"$(brew --prefix)/bin/htmlspec" --version</code>. crates.io: <code>cargo install --locked htmlspec-cli --root SCRATCH</code>, then <code>SCRATCH/bin/htmlspec --version</code>. The release: <code>gh release download vX.Y.Z --repo Firefly-Projects/htmlspec --pattern 'htmlspec-X.Y.Z-TARGET.tar.gz' --pattern SHA256SUMS --dir SCRATCH</code>, for this machine's target; check the tarball against <code>SHA256SUMS</code> with <code>shasum -a 256 --check --ignore-missing SHA256SUMS</code>, from <code>SCRATCH</code>, then unpack it and run its binary. <code>SCRATCH</code> is an empty directory made for the step. Then record the release workflow's <code>install</code> job, on both Linux targets, and its <code>install-homebrew</code> job: each ran the README's own commands against this release and checked the version they installed. A notice that the tag is older than the latest release means the README's block could not test it; record that as untested, not failed. When a job failed because the README's commands were broken at the tag, record the failure and leave this step open. The fix ships as a patch release, and when that release's run of the job that failed, <code>install</code> or <code>install-homebrew</code>, passes, settle this step with a note naming that release, so the record can land. On an older line, <code>tap</code> and <code>install-homebrew</code> are skipped, because the tap holds only the latest release: record Homebrew as untested for this release.</p>
+              <p data-field="note">2026-11-12: the release workflow's install jobs ran the README's Linux block on <code>ubuntu-24.04</code> and <code>ubuntu-24.04-arm</code>, and its <code>install-homebrew</code> job ran the Homebrew-on-Linux block. Each printed <code>htmlspec 1.4.0 (b6c021ef9712)</code>. On an <code>aarch64-apple-darwin</code> machine, each binary run by its full path: the release's <code>htmlspec-1.4.0-aarch64-apple-darwin.tar.gz</code> checked OK against <code>SHA256SUMS</code>, holds <code>htmlspec</code>, <code>LICENSE</code>, <code>THIRD-PARTY-LICENSES</code>, and <code>CRATE-LICENSES</code>, and printed <code>htmlspec 1.4.0 (b6c021ef9712)</code>; <code>nix run --refresh github:Firefly-Projects/htmlspec/v1.4.0 -- --version</code> printed the same; and <code>cargo install --locked htmlspec-cli --version 1.4.0 --root SCRATCH</code> installed 1.4.0, whose <code>--version</code> printed the same. The revision each names is <code>MERGE</code>'s.</p>
+              <p data-field="note">2026-11-12: asked in this session whether to install htmlspec 1.4.0 with <code>brew install Firefly-Projects/tap/htmlspec</code> on this machine, the contributor typed: “I will install htmlspec on another computer with it. this mac uses nixos config for install”. Homebrew was not installed here, and the step stays open for that check.</p>
+              <p data-field="note">2026-11-12: the contributor then typed, in this session: “upgrade worked great on other computer”. That is their report of the Homebrew channel, upgraded on a machine other than this one; the version line it printed was not given, so the record holds the report and not the line.</p>
+              <p data-field="deviation">Homebrew on macOS was checked by the contributor, upgrading htmlspec on another computer, rather than by installing it on this one with <code>brew install Firefly-Projects/tap/htmlspec</code>, because this machine installs its tools through its Nix configuration. What <code>htmlspec --version</code> printed there is not recorded.</p>
+              <p data-field="note">2026-11-12, after the review: the deviation above says more than the contributor's words do. They reported the upgrade (“upgrade worked great on other computer”), and nothing was checked against a version line. They did not say which platform that computer runs, so “on macOS” is mine and not theirs. The step was settled <code>done</code> on that report, without the version line the note before says it waited for. That gap is recorded as <code>partial</code> in the channel verification.</p>
+              <p data-field="note">2026-11-12, after the review: two commands differed from the step's words. <code>nix run --refresh</code> adds <code>--refresh</code>, so Nix fetches the tag instead of answering from a copy it cached earlier. <code>cargo install</code> pinned <code>--version 1.4.0</code>, so it does not show what an unpinned install resolves to. <code>cargo search htmlspec-cli --limit 1</code> printed <code>htmlspec-cli = "1.4.0"</code>, the version an unpinned <code>cargo install --locked htmlspec-cli</code> takes.</p>
+            </li>
+            <li class="task" id="task-land-the-record" data-change="unchanged" data-state="done">
+              <h3>Land the record <span class="hs-id">task-land-the-record</span></h3>
+              <p data-field="note">Take this step after the record's review. Stop for a go before the first push: name the branch, its push, the pull request, and its merge, ask whether to land the record, and quote their words in this step's note before setting this step done in the commit that lands it. Commit the run's record beneath <code>htmlspec/runbooks/publish/runs/</code> on a branch of this repository, and merge it through a pull request with the <code>skip-changelog</code> label, its title checked from the branch, before the pull request is opened, with <code>cargo xtask check-pull-request --title "TITLE" --labels-json '["skip-changelog"]'</code>, which diffs the branch against <code>origin/main</code>. It crosses to the public repository with the next export, once a person has read it, because every file it adds under <code>htmlspec/</code> is a file changed since that path's read.</p>
+              <p data-field="note">2026-11-12: after the review, asked in this session whether to create the branch <code>record-the-1-4-0-publish-run</code>, push it, open the pull request, and merge it when its checks pass, the contributor typed: “Shall I create the branch, push it, open the pull request, and merge it when its checks pass? Yes”. The words name the branch, its push, the pull request, and its merge.</p>
+              <p data-field="note">2026-11-12: the commit that lands this record, on the branch <code>record-the-1-4-0-publish-run</code> off <code>SOURCE</code>, carries this file alone, every step settled and every requirement with an outcome. The record lands through that branch's pull request into <code>main</code>, titled “Record the 1.4.0 release's publish run” with the <code>skip-changelog</code> label, a title <code>cargo xtask check-pull-request</code> accepted. A second commit on the branch settles the archived change's task 9.4, which this run's release depended on.</p>
+            </li>
+          </ul>
+        </section>
+        <section id="hs-requirements">
+          <h2>What this run must record</h2>
+          <p>Copied from the runbook's specification, which is forced rather than chosen: a reference from a runbook's documents resolves within the document that makes it, so a record naming a requirement that lives elsewhere resolves to nothing. These state what this runbook requires of a run, not what the project requires of itself.</p>
+          <section class="requirement" id="req-the-public-repository-is-reached-only-through-the-export-and-the-api" data-change="unchanged">
+            <h3>The public repository is reached only through the export and the API calls the steps name <span class="hs-id">req-the-public-repository-is-reached-only-through-the-export-and-the-api</span></h3>
+            <p>A run MUST deliver to <code>Firefly-Projects/htmlspec</code> only through <code>publish/export</code> with <code>--bootstrap</code> or <code>--push</code>, and through the <code>gh api</code> calls its steps name, and MUST NOT run <code>git push</code> to the public repository from this repository, for any ref.</p>
+            <p>A push from this repository carries its history, whatever the push names: a tag pushes every commit behind it. The export pushes from a scratch repository holding one commit on the public <code>main</code>, so nothing of this repository's history goes with it. The release tag is created on GitHub, on a commit the public repository already holds, so making it moves no object at all. <code>.githooks/pre-push</code> refuses every push to the public repository from a checkout holding <code>publish/export</code>, under any spelling of its address, with no override. It compares the owner and name an address names, not the address as written, so a user, a port, a trailing <code>.git</code>, a slash after the scp form's colon, or an ssh <code>Host</code> alias does not get past it. It is a guard rail and not a lock: it protects only a clone that installed it with <code>scripts/install-hooks</code>, and <code>--no-verify</code> skips it.</p>
+            <article class="scenario" id="scenario-the-private-tag-pushed-by-habit" data-change="unchanged">
+              <h4>The private tag pushed by habit</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A clone of this repository with the hooks installed, holding a tag <code>vX.Y.Z</code> on a private commit.</dd>
+                <dt>When</dt>
+                <dd>A contributor runs <code>git push https://github.com/Firefly-Projects/htmlspec.git vX.Y.Z</code>, the natural next command after a tag command that failed because the name was taken.</dd>
+                <dt>Then</dt>
+                <dd>The pre-push hook refuses it, saying it refuses every push from the private working repository to the public one, and nothing leaves the machine. Without the hook, the push would deliver the tag, every private commit behind it, and a release workflow run on the private tree.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-tag-made-on-github" data-change="unchanged">
+              <h4>The tag made on GitHub</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>Step 5 runs <code>gh api repos/Firefly-Projects/htmlspec/git/refs -f ref=refs/tags/vX.Y.Z -f sha=MERGE</code>.</dd>
+                <dt>Then</dt>
+                <dd>GitHub creates the tag on <code>MERGE</code>, a commit only the public repository holds, and no object of this repository is sent anywhere.</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-the-tag-names-the-public-merge-commit-and-the-archived-version" data-change="unchanged">
+            <h3>The public tag names the public merge commit and the version the archive records <span class="hs-id">req-the-tag-names-the-public-merge-commit-and-the-archived-version</span></h3>
+            <p>A run MUST create the tag <code>vX.Y.Z</code> on <code>MERGE</code>, the commit that merged the export's pull request into the public repository's <code>main</code>, where <code>X.Y.Z</code> is the version the release's archived change records in its <code>VERSION</code> file.</p>
+            <p>The release workflow checks both before it builds: its verify job refuses a tag whose commit the public <code>main</code> does not hold, and the release check's <code>--tag</code> mode, <code>xtask check-release --tag</code>, refuses a tag naming another version than <code>Cargo.toml</code>'s. So a wrong tag publishes nothing, and it stays on the public repository until a person deletes it.</p>
+            <article class="scenario" id="scenario-the-tag-on-the-export-branch" data-change="unchanged">
+              <h4>The tag on the export branch's commit</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>The export's pull request, not yet merged, or merged by a squash that made another commit.</dd>
+                <dt>When</dt>
+                <dd>The tag is created on the export branch's own commit rather than on <code>MERGE</code>.</dd>
+                <dt>Then</dt>
+                <dd>The release workflow's verify job fails with "tag vX.Y.Z is on SHA, which main does not hold", and nothing builds or publishes.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-tag-names-another-version" data-change="unchanged">
+              <h4>A tag naming another version</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>The tag names a version other than the one <code>Cargo.toml</code> declares at <code>MERGE</code>.</dd>
+                <dt>Then</dt>
+                <dd><code>xtask check-release --tag</code> fails in the verify job, before anything is built.</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-the-first-run-leaves-the-ruleset-active" data-change="unchanged">
+            <h3>The first run leaves the public repository's ruleset active <span class="hs-id">req-the-first-run-leaves-the-ruleset-active</span></h3>
+            <p>The run that bootstraps the empty public repository MUST set ruleset 25362895 to <code>active</code> again as soon as the bootstrap's push is done, and MUST stop unless <code>gh api repos/Firefly-Projects/htmlspec/rulesets/25362895 --jq .enforcement</code> then prints <code>active</code>.</p>
+            <p>The ruleset requires a pull request into <code>main</code>, refuses deletion, and refuses a push that is not a fast-forward, with no one allowed to bypass it. The empty repository has no <code>main</code> for a pull request to target, so its first commit is a direct push, which the active ruleset refuses. The export never changes a ruleset: it refuses to bootstrap while a ruleset on <code>main</code> is enabled, and refuses to push while one is not. Switching it off is a person's act, so switching it on again is a step with a check, and a ruleset left off stops the run where it happened.</p>
+            <article class="scenario" id="scenario-the-bootstrap-against-the-active-ruleset" data-change="unchanged">
+              <h4>The bootstrap against the active ruleset</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>A run gives <code>--bootstrap</code> before disabling the ruleset.</dd>
+                <dt>Then</dt>
+                <dd>The export refuses, naming the ruleset and the command that disables it, and nothing is pushed.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-ruleset-left-off" data-change="unchanged">
+              <h4>The ruleset left off</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A bootstrap that succeeded, and an <code>enforcement=active</code> call that was never made or that failed.</dd>
+                <dt>When</dt>
+                <dd>The run reads the ruleset's enforcement.</dd>
+                <dt>Then</dt>
+                <dd>It prints <code>disabled</code>, and the run stops at step 3. Step 4's <code>--push</code> would refuse too, saying the ruleset on <code>main</code> is not active.</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-only-an-archived-and-merged-release-is-published" data-change="unchanged">
+            <h3>A run publishes only an archived and merged release <span class="hs-id">req-only-an-archived-and-merged-release-is-published</span></h3>
+            <p>A run MUST take <code>SOURCE</code> from this repository's <code>main</code> at or after the merge of the release's archived change, and MUST NOT continue past step 1 unless the archive records, in an archived change's <code>VERSION</code>, the version being published.</p>
+            <p>A release's version, changelog, and instruction files are made inside its change, and archival records its version. A commit before that holds a release nobody finished, and a commit on a branch holds one nobody merged. The export holds the delivering steps to <code>main</code> as well: <code>--push</code> and <code>--bootstrap</code> refuse a commit that <code>refs/remotes/origin/main</code> does not hold, so the readiness record and the sign-off they read are ones a reviewed pull request landed.</p>
+            <article class="scenario" id="scenario-a-run-before-archival" data-change="unchanged">
+              <h4>A run before archival</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A release whose change is implemented and not archived.</dd>
+                <dt>When</dt>
+                <dd>Step 1 looks for the version in <code>htmlspec/changes/archive/</code> at <code>SOURCE</code>.</dd>
+                <dt>Then</dt>
+                <dd>No archived change records it, and the run stops at step 1.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-readiness-record-lands-after-archival" data-change="unchanged">
+              <h4>The readiness record lands after archival</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A step 2 whose export refused files changed since their read, or which lacked the contributor's sign-off.</dd>
+                <dt>When</dt>
+                <dd>The reads or the sign-off land through a pull request, and the run takes step 1 again.</dd>
+                <dt>Then</dt>
+                <dd><code>SOURCE</code> is <code>main</code>'s new commit, the archive still records the version, and the export's tree is the one step 2 built, because <code>publish/</code> never crosses.</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-each-channels-version-is-recorded" data-change="unchanged">
+            <h3>Each channel's version is recorded <span class="hs-id">req-each-channels-version-is-recorded</span></h3>
+            <p>A run MUST record, for each of the four channels, what <code>htmlspec --version</code> prints after installing from it, and MUST NOT settle step 8 as done while any channel fails to install or prints another version than <code>X.Y.Z</code>.</p>
+            <p>The release workflow passing says that each job ran. It does not say that a person can install the release, which is what publishing is for. The four channels are installed and run the way a reader of the README would, so a channel that broke is found by the run rather than by the first person to try it.</p>
+            <p>A run MUST also record the result of the release workflow's <code>install</code> job, on both Linux targets, and its <code>install-homebrew</code> job, which run the README's install commands against the published release. When a job failed because those commands were broken at the tag, the run MUST keep step 8 open until the fixing patch release's run of the job that failed, <code>install</code> or <code>install-homebrew</code>, passes, and then settle it with a note naming that release. A job that failed for another reason, such as <code>latest</code> not naming the tag in time or the network, MUST be run again and its rerun recorded.</p>
+            <p>The README is what a reader follows, and the install jobs run it verbatim. A broken command found there is fixed in a patch release, because the release it describes is already public. Keeping step 8 open until the fix passes stops a record from landing that says the release can be installed when the README says otherwise, and settling it then lets the record land rather than stay open for ever.</p>
+            <article class="scenario" id="scenario-the-tap-not-updated" data-change="unchanged">
+              <h4>The tap not updated</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A release whose tap job failed, because <code>HOMEBREW_TAP_TOKEN</code> had expired.</dd>
+                <dt>When</dt>
+                <dd>Step 8 installs through Homebrew.</dd>
+                <dt>Then</dt>
+                <dd>The formula is absent or names the previous version. The step stays open, and the record names the channel and what it printed, until the token is renewed and the tap job is run again.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-readme-broken-at-the-tag" data-change="unchanged">
+              <h4>The README broken at the tag</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A release whose <code>install</code> job failed, because the README's Linux block, at the tag, named an address that no longer answered.</dd>
+                <dt>When</dt>
+                <dd>Step 8 records the channels and the install jobs.</dd>
+                <dt>Then</dt>
+                <dd>The record names the failed job and the message it ended with, and step 8 stays open. A patch release fixes the block, and when its <code>install</code> job passes, step 8 is settled with a note naming that release, and the record can land.</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-the-pinned-toolchain-is-what-runs" data-change="unchanged">
+            <h3>The toolchain the flake pins is the one the run uses <span class="hs-id">req-the-pinned-toolchain-is-what-runs</span></h3>
+            <p>A run MUST start with <code>cargo</code> and <code>rustc</code> resolving to the development shell <code>flake.nix</code> pins, and MUST NOT start from a toolchain installed beside it.</p>
+            <p data-field="note">preflight/v1 {"kind":"toolchain","manifest":"flake.nix","shell":"default","tools":["cargo","rustc"]}</p>
+            <p>The export is the Rust of the private workspace <code>publish/Cargo.toml</code>, which <code>publish/export</code> builds and runs with <code>cargo</code>. It runs the exported tree's own title rules, <code>cargo xtask check-pull-request</code>, and the whole suite, <code>scripts/check</code>, inside the exported tree before it commits anything, and both build with <code>cargo</code>. A suite that passes with another compiler proves less about the public tree than it says. The declaration names the manifest rather than a version, as the release runbook's does, because <code>rust-toolchain.toml</code> already pins the compiler.</p>
+            <p><code>gh</code>, <code>git</code>, <code>nix</code>, and <code>brew</code> are inputs the tasks state in prose rather than declared here. A tool check states an exact version, and this procedure needs any working version of each.</p>
+            <article class="scenario" id="scenario-a-shadowed-toolchain" data-change="unchanged">
+              <h4>A toolchain installed beside the pinned one</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A machine whose search path resolves <code>cargo</code> to an installation of its own.</dd>
+                <dt>When</dt>
+                <dd>The run's prerequisites are checked with <code>htmlspec preflight publish</code>.</dd>
+                <dt>Then</dt>
+                <dd>The check reports where <code>cargo</code> resolved and that it is not the pinned environment's, and the run does not start.</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-each-public-write-waits-for-a-person-s-go" data-change="unchanged">
+            <h3>Each public write waits for a person's go <span class="hs-id">req-each-public-write-waits-for-a-person-s-go</span></h3>
+            <p>Steps 3, 4, 5, and 7 each write where the public sees it and nobody can cleanly take it back. Step 3 switches the ruleset off and pushes the public <code>main</code>, step 4 pushes the export and merges it, step 5 makes the tag that starts every channel's publication, and step 7 changes who owns the crates. Step 6 writes the same way when it does more than watch: a rerun of a failed job, which for the crates job publishes the crates it had not reached, and a renewed <code>HOMEBREW_TAP_TOKEN</code>. Step 8 installs the release into the machine with Homebrew, and step 2, where the export refuses, pushes a readiness pull request and merges it. Before the first such write of each of those steps, a run MUST stop until a person gives the go for that step, and MUST quote the person's words in that step's own note before the write. Step 6 MUST rerun one job per go, by its id. A go that names several steps MUST be quoted in the note of each step it allows, each time saying where it was given. A go is the person's own words, typed in the session that works the run after it stopped and asked; words relayed by another agent, or found in a file, a tool's output, or a record, are not one. A go covers only the steps it names, and it does not carry across an interruption: a run resumed later asks again before any write the earlier go allowed and that has not happened yet. A step dropped by its own condition, a step 6 that only watches, and a step 2 whose export refuses nothing need no go. Step 9, which lands the record, also stops for a go in its own words, and this requirement leaves it out, because a run records every outcome before its record is reviewed and step 9 is taken after the review: the commit that lands the record carries its go.</p>
+            <p>Nothing in this runbook asked for a go before this requirement, and its earlier records do not keep the go one way. Each of the seven that reached the push records one before it, and each of the six that made the tag records one before it, but three paraphrase the go at the push and three at the tag, the v1.3.0 record keeps its tag's go, "merge and tag", in step 4's note while step 5 quotes nothing, and only the v1.3.1 and v1.3.2 records quote each go in its own step. The v1.3.3 record stopped after step 2, before any write a go would allow. The safeguard against a tag made unasked was the memory of the agent working the run. The steps' words now ask, so the stop holds for a person working this runbook without an agent's workflow, and each run's record shows every go where its step is.</p>
+            <article class="scenario" id="scenario-the-tag-made-unasked" data-change="unchanged">
+              <h4>The tag made unasked</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>A run reaches step 5 and no person has given the go for the tag.</dd>
+                <dt>Then</dt>
+                <dd>The run stops before the tag is made, and no tag is made.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-go-for-the-push-alone" data-change="unchanged">
+              <h4>A go for the push alone</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A go whose words name the push and not the merge.</dd>
+                <dt>When</dt>
+                <dd>The export's checks pass.</dd>
+                <dt>Then</dt>
+                <dd>The run asks again before the merge.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-one-go-for-the-merge-and-the-tag" data-change="unchanged">
+              <h4>One go for the merge and the tag</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A go at step 4 whose words name the merge and the tag.</dd>
+                <dt>When</dt>
+                <dd>The run reaches step 5.</dd>
+                <dt>Then</dt>
+                <dd>Step 5's own note quotes that go and says it was given at step 4, before the tag is made.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-crates-job-stopped-partway" data-change="unchanged">
+              <h4>A crates job stopped partway</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A release workflow whose crates job stopped partway.</dd>
+                <dt>When</dt>
+                <dd>Step 6 reaches the rerun.</dd>
+                <dt>Then</dt>
+                <dd>The run stops, and runs <code>gh run rerun RUN --job ID</code> for the crates job alone only after step 6's note quotes a person's go naming it.</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-go-before-an-interruption" data-change="unchanged">
+              <h4>A go before an interruption</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>A go quoted in step 4's note and a run interrupted before the push.</dd>
+                <dt>When</dt>
+                <dd>The run is resumed.</dd>
+                <dt>Then</dt>
+                <dd>It asks again before the push.</dd>
+              </dl>
+            </article>
+          </section>
+        </section>
+        <section id="hs-verification">
+          <h2>What this run recorded</h2>
+          <p>One entry per requirement above. The 1 prerequisite(s) this runbook declares were checked before the run started, at the 0.5.0 release, and each entry below records what was observed. Those checks are obligations of the run like any other: a passed prerequisite is recorded, not discharged. Replace each remaining method with what was actually done, precisely enough that someone else could repeat it, and set the outcome to what happened — a recorded failure is a correct record of a failed check rather than a fault in this document.</p>
+          <section class="verification" id="verify-the-public-repository-is-reached-only-through-the-export-and-the-api" data-change="unchanged" data-outcome="passed" data-refs="req-the-public-repository-is-reached-only-through-the-export-and-the-api">
+            <h3>What this run recorded for req-the-public-repository-is-reached-only-through-the-export-and-the-api <span class="hs-id">verify-the-public-repository-is-reached-only-through-the-export-and-the-api</span></h3>
+            <p data-field="method">Every write to <code>Firefly-Projects/htmlspec</code> in this run was one of: <code>publish/export --push</code> from its own scratch repository, which printed the account it pushed as before reaching the target; <code>gh pr merge</code> of the export's pull request, #9; and <code>gh api</code> creating <code>refs/tags/v1.4.0</code>. No <code>git push</code> from this repository named the public one.</p>
+          </section>
+          <section class="verification" id="verify-the-tag-names-the-public-merge-commit-and-the-archived-version" data-change="unchanged" data-outcome="passed" data-refs="req-the-tag-names-the-public-merge-commit-and-the-archived-version">
+            <h3>What this run recorded for req-the-tag-names-the-public-merge-commit-and-the-archived-version <span class="hs-id">verify-the-tag-names-the-public-merge-commit-and-the-archived-version</span></h3>
+            <p data-field="method"><code>refs/tags/v1.4.0</code> names <code>b6c021ef97125b83a66b52f3734fecb4a0f952b8</code>, which is <code>MERGE</code>, as <code>gh api</code> printed when it made the tag, and <code>2026-11-12-work-runbooks-through-agent-workflows/VERSION</code> at <code>SOURCE</code> reads <code>1.4.0</code>. The release workflow's <code>verify</code> job, which runs <code>xtask check-release --tag</code>, succeeded in run 43264915033.</p>
+          </section>
+          <section class="verification" id="verify-the-first-run-leaves-the-ruleset-active" data-change="unchanged" data-outcome="passed" data-refs="req-the-first-run-leaves-the-ruleset-active">
+            <h3>What this run recorded for req-the-first-run-leaves-the-ruleset-active <span class="hs-id">verify-the-first-run-leaves-the-ruleset-active</span></h3>
+            <p data-field="method">This run did not bootstrap, and step 3 is dropped with its reason. <code>gh api repos/Firefly-Projects/htmlspec/rulesets/25362895 --jq .enforcement</code> printed <code>active</code> before the push, and the export's <code>--push</code>, which refuses while a ruleset on <code>main</code> is disabled, went ahead.</p>
+          </section>
+          <section class="verification" id="verify-only-an-archived-and-merged-release-is-published" data-change="unchanged" data-outcome="passed" data-refs="req-only-an-archived-and-merged-release-is-published">
+            <h3>What this run recorded for req-only-an-archived-and-merged-release-is-published <span class="hs-id">verify-only-an-archived-and-merged-release-is-published</span></h3>
+            <p data-field="method"><code>SOURCE</code>, <code>fc15d41db6f7f6d6126fc11313465253b04944dd</code>, was <code>origin/main</code> after the archived change's merge. <code>git grep</code> found <code>2026-11-12-work-runbooks-through-agent-workflows/VERSION</code> reading <code>1.4.0</code>, and <code>--push</code> accepted <code>SOURCE</code> as a commit <code>refs/remotes/origin/main</code> holds.</p>
+          </section>
+          <section class="verification" id="verify-each-channels-version-is-recorded" data-change="unchanged" data-outcome="partial" data-refs="req-each-channels-version-is-recorded">
+            <h3>What this run recorded for req-each-channels-version-is-recorded <span class="hs-id">verify-each-channels-version-is-recorded</span></h3>
+            <p data-field="method">Step 8 records what each channel printed after installing from it: the README's Linux block on both Linux targets and the Homebrew-on-Linux block, run by the release workflow, and the macOS release tarball, the flake, and crates.io on this machine. Each printed <code>htmlspec 1.4.0 (b6c021ef9712)</code>, naming <code>MERGE</code>. The contributor upgraded with Homebrew on another computer, whose platform they did not state, and reported in this session that the “upgrade worked great”.</p>
+            <p data-field="unchecked">The version line Homebrew printed on the contributor's other computer: their report of the upgrade does not include what <code>"$(brew --prefix)/bin/htmlspec" --version</code> printed there, so the record holds no line from a Homebrew install outside the release workflow's <code>install-homebrew</code> job.</p>
+          </section>
+          <section class="verification" id="verify-the-pinned-toolchain-is-what-runs" data-change="unchanged" data-outcome="passed" data-refs="req-the-pinned-toolchain-is-what-runs">
+            <h3>What this run recorded for req-the-pinned-toolchain-is-what-runs <span class="hs-id">verify-the-pinned-toolchain-is-what-runs</span></h3>
+            <p data-field="method">Checked before this run started by `htmlspec preflight publish`: `cargo` resolves to /nix/store/33m8ldxvjsvyk07lcwz3wn3yyzqni9pj-rust-minimal-1.90.0/bin/cargo inside /nix/store/33m8ldxvjsvyk07lcwz3wn3yyzqni9pj-rust-minimal-1.90.0; `rustc` resolves to /nix/store/33m8ldxvjsvyk07lcwz3wn3yyzqni9pj-rust-minimal-1.90.0/bin/rustc inside /nix/store/33m8ldxvjsvyk07lcwz3wn3yyzqni9pj-rust-minimal-1.90.0. Repeat it with that command, which observes the machine afresh rather than trusting this record.</p>
+          </section>
+          <section class="verification" id="verify-each-public-write-waits-for-a-person-s-go" data-change="unchanged" data-outcome="passed" data-refs="req-each-public-write-waits-for-a-person-s-go">
+            <h3>What this run recorded for req-each-public-write-waits-for-a-person-s-go <span class="hs-id">verify-each-public-write-waits-for-a-person-s-go</span></h3>
+            <p data-field="method">The run was worked with the <code>run</code> workflow in the session the contributor types into, and nothing was relayed. Each write the requirement names waited for the contributor's own words, typed after the run stopped and asked, and each step quotes them in its own note before the write: step 4 quotes “Should I push the export and merge it once its checks pass? yes”, which named the push and the merge, and step 5 quotes “yes” to the tag. Step 8 quotes the contributor's answer to the Homebrew installation, which declined it on this machine, so nothing was installed. Step 2 needed no readiness pull request, step 6 no rerun and no renewed secret, and steps 3 and 7 were dropped by their own conditions, so no other step wrote outside the clone.</p>
+          </section>
+        </section>
+      </main>
+    </div>
+    <script defer="" src="../../../assets/sha256-18327bef70d96fb5/mermaid.min.js"></script>
+    <script defer="" src="../../../assets/sha256-70bfdc84b15f11f3/vega.min.js"></script>
+    <script defer="" src="../../../assets/sha256-35a9821df838825b/vega-lite.min.js"></script>
+    <script defer="" src="../../../assets/sha256-c36254270219eee5/vega-embed.min.js"></script>
+    <script defer="" src="../../../assets/sha256-84427613110957a7/htmlspec.js"></script>
+  </body>
+</html>

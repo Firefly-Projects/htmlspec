@@ -50,6 +50,7 @@ fn payload(operation: Operation) -> Option<&'static str> {
         Operation::Validate => Some("validate"),
         Operation::Assets => Some("assets"),
         Operation::Archive => Some("archive"),
+        Operation::Evaluate => Some("evaluate"),
         Operation::List => Some("list"),
         Operation::Run => Some("run"),
         Operation::Preflight => Some("preflight"),
@@ -66,7 +67,8 @@ fn payload(operation: Operation) -> Option<&'static str> {
         | Operation::StoreRemove
         | Operation::NewChange
         | Operation::NewDocument
-        | Operation::NewRunbook => None,
+        | Operation::NewRunbook
+        | Operation::NewCommitment => None,
     }
 }
 

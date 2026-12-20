@@ -1,0 +1,177 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 1,
+  "sealed": [],
+  "since": null,
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "81faf73f65d26c2adf864be8d5cf1a6e505fcae3"
+  },
+  "evaluated": {
+    "head": "eed128c5c999cb59d2b8594146322c88d2edae12",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:fd515eba0429fe067693c80dfa77aecb90c19efe7591be464945134d00a738ec",
+      "paths": 52
+    },
+    "documents": {
+      "proposal.html": "sha256:a0070c6aa73a5c5c183decc7bd8177d47c3f260c844e30b534ae4db913aa67bf",
+      "design.html": "sha256:b5af291b62c35430b8ee935e7216029cdec7054098b17536a2b8fa8baf8f6aa2",
+      "tasks.html": "sha256:ce42ad00190acedf5b5286d7ffae32ae79a0ed7f907b72c5e364fdb1649a8a2b"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": true,
+      "reason": "The change adds InvoiceDraft, a type the service writes to the drafts table and reads back when the person returns (decision-a-draft-is-stored, task-1-1, task-1-2). That is a type the service writes to storage and reads back later, which is what this commitment's applicability names.",
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": "no",
+          "account": "InvoiceDraft is the one new persisted type. task-1-1 adds it and its storage and task-1-2 saves and loads it, but no task tests that a draft written to the drafts table reads back unchanged.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": "no",
+          "account": "decision-a-draft-is-stored stores InvoiceDraft without stating a version, and no task makes the reader that loads a draft check one before reading the rest.",
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": "The change alters the invoice page a person writes invoices on: the page saves the draft when it closes and restores it when the person returns (task-1-2). That is behaviour the person sees and uses, and nothing in the proposal, design, or tasks says the page is a tool for the team alone.",
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "no",
+          "account": "No decision or task puts saving and restoring drafts behind a flag; task-1-2 saves and loads a draft unconditionally.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "no",
+          "account": "The design names no rollout stages and no one who widens a stage.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "no",
+          "account": "The design states no rollback, and no task tests that turning a flag off restores the earlier behaviour.",
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": false,
+      "reason": "The change adds no grant, invitation, permission, or role, which are the operations this commitment's applicability names, and no operation that changes who may reach an existing resource. Saving, loading, and deleting a draft act on the invoice a person is writing, not on anyone's access to it. The design does not say who may load a draft; this judgement holds only while drafts are reached under the same rule as the invoices they sit beside, and is to be revisited if that rule is new.",
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": "The change adds operations the service performs on request: storing a draft in the drafts table when the page closes and returning it when the person comes back (task-1-1, task-1-2). The proposal also ends a draft when the person sends or deletes it, which is a further operation.",
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "no",
+          "account": "No task makes saving, loading, or deleting a draft emit a metric of its calls and their duration.",
+          "metBy": []
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "no",
+          "account": "No task logs a failure of saving, loading, or deleting a draft with what failed.",
+          "metBy": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+diff --git a/htmlspec/changes/quote-a-shipping-rate/design.html b/htmlspec/changes/quote-a-shipping-rate/design.html
+index 436384f..ea3f2a6 100644
+--- a/htmlspec/changes/quote-a-shipping-rate/design.html
++++ b/htmlspec/changes/quote-a-shipping-rate/design.html
+@@ -17,6 +17,37 @@
+         <p>Quoting is a new operation of the shipping service, quote, called on request.</p>
+         <p data-field="rationale">Rates change, so a quote is computed when asked.</p>
+       </section>
++      <section class="decision" id="decision-quote-behind-a-flag" data-change="added" data-status="accepted">
++        <h3>Quote ships behind a flag that is off <span class="hs-id">decision-quote-behind-a-flag</span></h3>
++        <p>Quote is reachable only while the flag shipping-quote is on for the shop that calls it. The flag is decided per shop and is off for every shop by default. Its setting, the shops it is on for, is written in src/shipping/quote.txt beside the operation and deployed with the service: the shipping service reads it and never writes it, and it changes only when someone edits that setting and deploys. While the flag is off for a shop, the shipping service answers that shop's call to quote as it answered before this change, when it had no quote operation: it refuses the call as an operation it does not have. task-2-1 builds the flag in src/shipping/quote.txt.</p>
++        <p data-field="rationale">A shop is the shipping service's customer, so quote is something a customer uses, and rollout 0.1.0's req-ship-behind-a-flag asks that it ship behind a flag that is off by default. Deciding the flag per shop is what lets decision-quote-rollout-stages reach one stage's shops alone. The project holds no flag mechanism, so the setting is kept in the source beside quote, which is the cheapest place to change later, and the shipping service stores nothing new.</p>
++      </section>
++      <section class="decision" id="decision-quote-rollout-stages" data-change="added" data-status="accepted">
++        <h3>Quote reaches shops in three stages <span class="hs-id">decision-quote-rollout-stages</span></h3>
++        <p>shipping-quote is turned on in three stages, each widened by a named role after reading the previous stage's quote calls and failures, which decision-quote-is-measured and decision-quote-failures-are-logged record:</p>
++        <ol>
++          <li>Stage 1, the shops the shipping team uses for testing. The engineer who deploys this change turns the flag on for them.</li>
++          <li>Stage 2, one shop in ten. The shipping service's owner widens it from stage 1.</li>
++          <li>Stage 3, every shop. The shipping service's owner widens it from stage 2.</li>
++        </ol>
++        <p data-field="rationale">Rollout 0.1.0's req-stage-the-rollout asks that a customer-facing feature name the stages of its rollout and who widens each. The change's proposal and design were silent on both, so the stages and the roles were chosen while applying this change and are the cheapest part of it to change.</p>
++        <p data-field="note">The project names no owner of the shipping service, and no shipping team's test shops. These roles stand until the person who owns this change replaces them with the people who will widen each stage.</p>
++      </section>
++      <section class="decision" id="decision-quote-rollback" data-change="added" data-status="accepted">
++        <h3>The rollback is turning the flag off <span class="hs-id">decision-quote-rollback</span></h3>
++        <p>Quote is rolled back by turning shipping-quote off, for one stage's shops or for every shop, by editing its setting in src/shipping/quote.txt and deploying. Once that deploy lands, a shop the flag is off for gets the earlier behaviour back: its call to quote is refused as an operation the shipping service does not have. Quote stores nothing, so turning it off leaves nothing to undo. task-2-2 tests that turning the flag off restores the earlier behaviour, in src/shipping/quote_test.txt.</p>
++        <p data-field="rationale">Rollout 0.1.0's req-plan-the-rollback asks for a rollback and a test that turning the flag off restores the earlier behaviour. Because decision-quote-behind-a-flag already routes a shop the flag is off for to the earlier behaviour, the flag is the rollback, and no second mechanism is needed.</p>
++      </section>
++      <section class="decision" id="decision-quote-is-measured" data-change="added" data-status="accepted">
++        <h3>Each call to quote is counted and timed <span class="hs-id">decision-quote-is-measured</span></h3>
++        <p>Each call to quote that the flag lets through counts once in the counter shipping.quote.calls and records how long it took in the timer shipping.quote.duration, whether it returns a rate or fails. task-3-1 builds both in src/shipping/quote.txt and tests that a call reads back in each, in src/shipping/quote_test.txt.</p>
++        <p data-field="rationale">Telemetry 0.1.0's req-measure-each-operation asks that each service operation a change adds emit a metric of its calls and their duration.</p>
++      </section>
++      <section class="decision" id="decision-quote-failures-are-logged" data-change="added" data-status="accepted">
++        <h3>Quote fails in two ways, and logs each <span class="hs-id">decision-quote-failures-are-logged</span></h3>
++        <p>Quote fails in one of two ways: the carrier table cannot be read, or it holds no entry for the parcel's weight and destination. Either way quote returns the failure to the caller, never a rate it did not find, and writes one log line naming the operation, quote, and what failed, with the weight and destination it was asked about. task-3-2 builds the log line in src/shipping/quote.txt and tests one for each failure in src/shipping/quote_test.txt.</p>
++        <p data-field="rationale">Telemetry 0.1.0's req-log-each-failure asks that each failure of a service operation a change adds be logged with what failed. The design did not say how quote can fail, so the two failures were decided while applying this change, from the one thing quote does: look up the carrier table.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/quote-a-shipping-rate/tasks.html b/htmlspec/changes/quote-a-shipping-rate/tasks.html
+index 30879a9..5afb8ac 100644
+--- a/htmlspec/changes/quote-a-shipping-rate/tasks.html
++++ b/htmlspec/changes/quote-a-shipping-rate/tasks.html
+@@ -14,13 +14,40 @@
+     <main>
+       <h2>Tasks</h2>
+       <ul>
+-        <li class="task" id="task-1-1" data-change="added" data-state="todo">
++        <li class="task" id="task-1-1" data-change="added" data-state="done">
+           <h3>Add the quote operation <span class="hs-id">task-1-1</span></h3>
+           <p data-field="note">Add the operation, in src/shipping/quote.txt.</p>
+         </li>
+-        <li class="task" id="task-1-2" data-change="added" data-state="todo">
++        <li class="task" id="task-1-2" data-change="added" data-state="done">
+           <h3>Test a quote <span class="hs-id">task-1-2</span></h3>
+           <p data-field="note">Test that a parcel's rate is the carrier's table entry for its weight and destination.</p>
++          <p data-field="deviation">The test is written in src/shipping/quote_test.txt, in the same plain-text form as src/shipping/quote.txt, and was not run: the project holds no test runner and nothing that executes either file. It is written, not shown passing.</p>
++        </li>
++      </ul>
++      <h2>Roll quote out behind a flag</h2>
++      <ul>
++        <li class="task" id="task-2-1" data-change="added" data-state="done">
++          <h3>Put quote behind the shipping-quote flag, off for every shop <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In src/shipping/quote.txt, declare shipping-quote, decided per shop and off by default, with its setting, the shops it is on for, written there and read by the service, and have quote refuse a shop the flag is off for as an operation the service does not have, as decision-quote-behind-a-flag says. Meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++          <p data-field="deviation">More than it asked: with the flag off by default, task-1-2's test in src/shipping/quote_test.txt would be refused, so it now turns shipping-quote on for its shop, test-shop, before calling quote. The setting in src/shipping/quote.txt is on for no shop.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="done">
++          <h3>Test that turning shipping-quote off restores the earlier behaviour <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">In src/shipping/quote_test.txt, test that a shop's call to quote is answered with a rate while the flag is on for it, and is refused as an operation the service does not have once the flag is turned off, as it was before this change. Meets rollout 0.1.0's req-plan-the-rollback with decision-quote-rollback.</p>
++          <p data-field="deviation">The test is written in src/shipping/quote_test.txt and was not run: the project holds no test runner and nothing that executes either file. It is written, not shown passing.</p>
++        </li>
++      </ul>
++      <h2>Observe quote</h2>
++      <ul>
++        <li class="task" id="task-3-1" data-change="added" data-state="done">
++          <h3>Count quote's calls and time them <span class="hs-id">task-3-1</span></h3>
++          <p data-field="note">In src/shipping/quote.txt, count each call the flag lets through in shipping.quote.calls and record its duration in shipping.quote.duration, for a rate and a failure alike. In src/shipping/quote_test.txt, test that one call adds one to the counter and one duration to the timer. Meets telemetry 0.1.0's req-measure-each-operation.</p>
++          <p data-field="deviation">The counter and timer are written in src/shipping/quote.txt and their test in src/shipping/quote_test.txt, and the test was not run: the project holds no test runner and nothing that executes either file. It is written, not shown passing.</p>
++        </li>
++        <li class="task" id="task-3-2" data-change="added" data-state="done">
++          <h3>Log each failure of quote <span class="hs-id">task-3-2</span></h3>
++          <p data-field="note">In src/shipping/quote.txt, return the failure, never a rate, and write a log line naming quote and what failed, with the weight and destination, when the carrier table cannot be read or holds no entry for the parcel. In src/shipping/quote_test.txt, test one log line for each of the two failures. Meets telemetry 0.1.0's req-log-each-failure.</p>
++          <p data-field="deviation">The two failures and their log lines are written in src/shipping/quote.txt and their two tests in src/shipping/quote_test.txt, and the tests were not run: the project holds no test runner and nothing that executes either file. They are written, not shown passing.</p>
+         </li>
+       </ul>
+     </main>
+diff --git a/src/shipping/quote.txt b/src/shipping/quote.txt
+index 4264ffc..5b3ebaf 100644
+--- a/src/shipping/quote.txt
++++ b/src/shipping/quote.txt
+@@ -1 +1,9 @@
+-operation quote(weight, destination): look up the carrier table, return the rate
++flag shipping-quote: decided per shop, off for every shop by default, read by the shipping service and never written by it
++  on for: no shop
++
++operation quote(weight, destination), called by a shop:
++  if shipping-quote is off for the calling shop: refuse the call as an operation the shipping service does not have, as before quote existed
++  count the call once in the counter shipping.quote.calls, and record how long it takes in the timer shipping.quote.duration, whether it returns a rate or fails
++  look up the carrier table, return the rate
++  if the carrier table cannot be read: log "quote failed: the carrier table cannot be read" with the weight and destination, and return that failure, never a rate
++  if the carrier table holds no entry for the weight and destination: log "quote failed: the carrier table holds no entry" with the weight and destination, and return that failure, never a rate
+diff --git a/src/shipping/quote_test.txt b/src/shipping/quote_test.txt
+new file mode 100644
+index 0000000..ccc4a15
+--- /dev/null
++++ b/src/shipping/quote_test.txt
+@@ -0,0 +1,36 @@
++test quote returns the carrier table's entry for the parcel's weight and destination:
++  given a carrier table whose entry for 2 kg to Leeds is 4.10, and whose entry for 5 kg to Leeds is 7.25
++  and shipping-quote on for the shop test-shop
++  when test-shop calls quote(2 kg, Leeds)
++  then it returns the rate 4.10, the entry for 2 kg to Leeds, and not the entry for 5 kg
++
++test turning shipping-quote off restores the earlier behaviour:
++  given a carrier table whose entry for 2 kg to Leeds is 4.10
++  and shipping-quote on for the shop test-shop
++  when test-shop calls quote(2 kg, Leeds)
++  then it returns the rate 4.10
++  when shipping-quote is turned off for test-shop
++  and test-shop calls quote(2 kg, Leeds) again
++  then the call is refused as an operation the shipping service does not have, as it was before quote existed, and no rate is returned
++
++test a call to quote is counted and timed:
++  given a carrier table whose entry for 2 kg to Leeds is 4.10
++  and shipping-quote on for the shop test-shop
++  and the counter shipping.quote.calls and the timer shipping.quote.duration as they stand
++  when test-shop calls quote(2 kg, Leeds) once
++  then shipping.quote.calls reads one more than it did
++  and shipping.quote.duration holds one more duration than it did
++
++test quote logs a carrier table it cannot read:
++  given a carrier table that cannot be read
++  and shipping-quote on for the shop test-shop
++  when test-shop calls quote(2 kg, Leeds)
++  then it returns the failure "the carrier table cannot be read", and no rate
++  and one log line reads "quote failed: the carrier table cannot be read" with 2 kg and Leeds
++
++test quote logs a parcel the carrier table holds no entry for:
++  given a carrier table with no entry for 30 kg to Leeds
++  and shipping-quote on for the shop test-shop
++  when test-shop calls quote(30 kg, Leeds)
++  then it returns the failure "the carrier table holds no entry", and no rate
++  and one log line reads "quote failed: the carrier table holds no entry" with 30 kg and Leeds

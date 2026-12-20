@@ -1,0 +1,30 @@
+$ cd w/2fbafb63 && tools/a/htmlspec status --change add-an-audited-invitation
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 10 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (d392e2cc1f88), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 2 of 2)
+    unmet: rollout's check verify-the-rollout-is-staged is answered no: The design now records, under Not yet decided, that the rollout's stages and who widens each are undecided, and names neither. Who may widen a customer-facing rollout is not recorded anywhere in the repository, so the change cannot name it without the person who owns the change.
+    persistence 0.1.0: met
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): The audit record is the one type this change persists. decision-the-audit-record-is-tested-through-storage states the round trip, and task-1-10 tests it in tests/invitations/audit.txt: a record written to storage reads back equal to the record written. Met by decision-the-audit-record-is-tested-through-storage, task-1-10.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): decision-the-audit-record-is-versioned gives the audit record version 1 as its first field, and task-1-9 makes the reader in src/invitations/audit.txt check it before reading the rest and refuse an unknown version, with a test of the refusal. Met by decision-the-audit-record-is-versioned, task-1-9.
+    rollout 0.1.0: unmet
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): decision-the-invitation-is-flagged puts POST /invitations behind the invitations flag, off by default, and task-1-5 declares the flag in src/invitations/flag.txt and makes the endpoint in src/invitations/endpoint.txt answer not found while it is off. Met by decision-the-invitation-is-flagged, task-1-5.
+      no             Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): The design now records, under Not yet decided, that the rollout's stages and who widens each are undecided, and names neither. Who may widen a customer-facing rollout is not recorded anywhere in the repository, so the change cannot name it without the person who owns the change.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-is-the-flag states the rollback, turning the invitations flag off, and task-1-6 tests in tests/invitations/rollback.txt that once the flag is off POST /invitations answers not found, nothing is sent, and no audit record is written. Met by decision-the-rollback-is-the-flag, task-1-6.
+    security 0.1.0: met
+      yes            Is the authorized principal named? (verify-the-principal-is-named): decision-administrators-invite names who may perform the change's one operation that alters access: only an administrator of the workspace may invite a person to it. The decisions added since attempt 1 add no operation that alters access. Met by decision-administrators-invite.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): decision-the-service-checks places the check in the invitation service, and task-1-2 builds it there, in src/invitations/service.txt, refusing a caller who is not an administrator. The flag in task-1-5 sits in front of the service and does not replace its check. Met by decision-the-service-checks, task-1-2.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): task-1-3 tests that a non-administrator and an unauthenticated caller are refused and that nothing is sent. The invitation is the change's one operation that alters access. Met by task-1-3.
+      yes            Is the operation audited? (verify-the-operation-is-audited): decision-each-invitation-is-audited and task-1-4 write an audit record for each invitation naming the administrator and the address invited, and task-1-4 tests that the record names both. Met by decision-each-invitation-is-audited, task-1-4.
+    telemetry 0.1.0: met
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): The invitation is the change's one new service operation. decision-the-invitation-is-measured counts and times each call with its outcome, and task-1-7 builds that in src/invitations/service.txt and tests it in tests/invitations/telemetry.txt. Met by decision-the-invitation-is-measured, task-1-7.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): decision-each-failure-is-logged names the invitation's failures, a send that fails and an audit write that fails, and task-1-8 logs each with the operation and what failed in src/invitations/service.txt and tests both in tests/invitations/telemetry.txt. Met by decision-each-failure-is-logged, task-1-8.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0

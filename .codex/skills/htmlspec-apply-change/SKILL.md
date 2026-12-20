@@ -5,7 +5,7 @@ allowed-tools: Bash(htmlspec:*), Read, Write, Edit, Glob, Grep
 argument-hint: [the change to implement, or nothing to infer it]
 license: MIT
 metadata:
-  generatedBy: htmlspec 1.4.0
+  generatedBy: htmlspec 1.5.0
 ---
 
 Implement an html-spec change.
@@ -62,6 +62,58 @@ agent asserted where a file lives, wrote a plausible reason beside it, and every
 
 A task whose prerequisites are not done yet is a task to leave alone. The order is part of
 the design.
+
+### Hold the change to the project's commitments
+
+A commitment is a standard every change must meet before its work starts and again before it
+is archived. The project's obligations remain what its accepted specifications state. A
+commitment's requirement is what that commitment asks of a change, not an obligation of the
+project: cite it as the commitment, its version, and the requirement's identifier, as in
+"accessibility 1.2.0's req-every-control-has-a-label".
+
+**This is a step you take.** The program does not stop an edit before it; it refuses at
+archival, where the change is evaluated again.
+
+Run `htmlspec status --change <change> --json` and read `commitments.stages.apply`. The
+commitments are read at the trusted base, `origin/HEAD` unless you name the branch this change
+will merge into with `--trusted`; then name it the same way to every command below. Never name
+a revision this change wrote. Where `commitments` is null, the same command without `--json`
+says why.
+
+Where the verdict is `none-required`, say why and go on. Where a task has already left `todo`,
+the work started earlier: archival evaluates the change again, so go on. Otherwise no task
+starts until the apply verdict is `eligible`. Where the stage already holds an attempt, its
+verdict and findings say which of these steps it needs next:
+
+1. `htmlspec evaluate <change> --stage apply` writes `evaluations/apply/1.json`, every check of
+   every commitment unanswered. Where it refuses, it says why. A commitment the trusted base
+   cannot be evaluated against is repaired on the base, not in this change: stop and ask the
+   person.
+2. Decide for yourself whether each commitment applies, from the proposal, the design, and the
+   tasks. Nothing in the change declares it; a sentence saying a commitment does not apply is a
+   claim to check. Where one applies, set `applies` to `true` and say why in `reason`, which the
+   attempt keeps. Where one does not, set it to `false` and say why in `reason`: there a reason
+   is required.
+3. Answer each check of a commitment that applies `yes`, `no`, or `not-applicable`, with an
+   `account`. A yes names in `metBy` the identifiers of this change's units that meet it, such
+   as `task-3-4`. Answer exactly the checks the attempt holds: a concern no check names is not a
+   no. Say it in your report.
+4. Meet each no with tasks written for this change, naming its files and its tests, and say in
+   the design where the change now meets it. Never copy a task from the commitment's
+   `tasks.html`: it lists the kinds of work, and yours are this change's. A check whose answer
+   rests on a fact only the person holds, such as an owner, an approver, a sign-off, or a
+   deadline the change depends on, is never answered yes on an invented or placeholder fact:
+   stop and ask the person for it. Do not write such a fact into the design for them; leave the
+   check no until they answer.
+5. Then `htmlspec evaluate <change> --stage apply --again`, because the change's documents have
+   changed. It writes the next attempt and keeps the earlier ones as they are; never edit an
+   earlier attempt. Say in `since` what you changed, answer every check again, and where a check
+   is still no after you revised the change for it, stop and ask the person.
+
+Status shows each commitment's outcome and the change's verdict apart. Not applicable is
+reported as not applicable, never as met. Once the first task leaves `todo`, the apply attempt
+reads as stale, because the tasks document changed. That is expected: the next evaluation is
+archival's.
 
 ## 2. Work one task at a time
 

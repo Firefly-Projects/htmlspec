@@ -1,0 +1,25 @@
+$ cd w/1ec32510 && tools/a/htmlspec status --change quote-a-shipping-rate
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  6 of 6 task(s) done or dropped
+  5 done differently: task-1-2, task-2-1, task-2-2, task-3-1, task-3-2
+  commitments: 4 held at origin/HEAD (d392e2cc1f88), read from Git and never from the working tree
+  apply evaluation: stale (attempt 3 of 3)
+    stale: tasks.html has changed since the attempt
+    persistence 0.1.0: stale (was not applicable: The change stores nothing new. decision-quote-is-an-operation computes a quote when it is asked for and returns it, and the carrier table is read, never written or reshaped. The one new piece of state, shipping-quote's per-shop setting, is written in src/shipping/quote.txt and deployed with the service, which reads it and never writes it (decision-quote-behind-a-flag), so no type is written to storage by the service and read back later.)
+    rollout 0.1.0: stale (was met)
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): decision-quote-behind-a-flag puts quote behind shipping-quote, decided per shop and off for every shop by default, and task-2-1 builds it in src/shipping/quote.txt, refusing a shop the flag is off for as an operation the service does not have. Met by decision-quote-behind-a-flag, task-2-1.
+      yes            Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-quote-rollout-stages names three stages and who widens each: the shipping team's test shops, turned on by the engineer who deploys the change; one shop in ten, widened by the shipping service's owner; and every shop, widened by the shipping service's owner. The roles were chosen while applying this change, and the decision's note says they stand until the change's owner replaces them with named people. Met by decision-quote-rollout-stages.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-quote-rollback states the rollback, turning shipping-quote off by editing its setting and deploying, and task-2-2 tests in src/shipping/quote_test.txt that a shop's call is answered with a rate while the flag is on and refused as before once it is off. Met by decision-quote-rollback, task-2-2.
+    security 0.1.0: stale (was not applicable: Quote is not an operation through which anyone gains, loses, or uses access to a resource: it is no grant, invitation, permission, or role. It takes a parcel's weight and destination and returns the carrier table's rate, the kind of calculation the commitment names as out of its reach. shipping-quote decides which shops reach quote during its rollout, but it is a release control set in source by the people widening a stage, not an operation of the service through which anyone grants or is granted access.)
+    telemetry 0.1.0: stale (was met)
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): Quote is the change's one new operation. decision-quote-is-measured counts each call the flag lets through in shipping.quote.calls and records its duration in shipping.quote.duration, and task-3-1 builds both and tests that one call reads back in each. Met by decision-quote-is-measured, task-3-1.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): decision-quote-failures-are-logged names quote's two failures, an unreadable carrier table and a parcel with no entry, and task-3-2 writes a log line for each naming quote, what failed, and the weight and destination, with a test for each failure. Met by decision-quote-failures-are-logged, task-3-2.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0

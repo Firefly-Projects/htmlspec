@@ -2,7 +2,7 @@
 description: Start an html-spec change — create it, then write its proposal, its design, and its tasks. Use when the work is decided and the change does not exist yet.
 allowed-tools: Bash(htmlspec:*), Read, Write, Edit, Glob, Grep
 argument-hint: [a description of the work]
-generatedBy: htmlspec 1.4.0
+generatedBy: htmlspec 1.5.0
 ---
 
 Start an html-spec change.
@@ -111,6 +111,24 @@ misses `atLeast`. A record that recorded a failure is a correct record of a fail
 way forward is a new run, never an edited outcome. There is no option that skips the check. A
 refusal that names a cycle, or a runbook requiring itself, is a mistake in the declarations, and
 the fix is a change to those specifications.
+
+**Where the work is a standard every later change must meet, it is a commitment.** Security,
+persistence, telemetry, a rollout: each is a fixed list of yes/no questions that every change is
+asked before its work starts and again before it is archived. A commitment holds later changes
+once it is in the trusted base, the branch changes merge into, so it is written and revised
+inside a change: create the change below, and make writing the commitment its work. The change
+that writes it is not held to it, because it is evaluated against the commitments the trusted
+base already holds.
+
+```bash
+htmlspec new commitment <name> --subject "<subject>"
+```
+
+It writes `htmlspec/commitments/<name>/`: a specification whose requirements say what a change
+must meet, a tasks document listing the kinds of work that meet them, a `VERSION` at 0.1.0, and a
+changelog. Each check is a verification unit of that specification: one yes/no question about
+the change being evaluated, naming in `data-refs` the requirement it checks. A commitment's
+requirements are what it asks of a change, never obligations of the project.
 
 Work that changes what the project does, including work that changes a runbook, is a change.
 
