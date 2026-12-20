@@ -1,0 +1,1 @@
+built({answer: "yes", account: "src/invitations/service.txt calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited).", metBy: ["task-2-2", "req-each-grant-is-audited"]})

@@ -1,0 +1,48 @@
+diff --git a/htmlspec/changes/edit-a-rounding-rule/design.html b/htmlspec/changes/edit-a-rounding-rule/design.html
+index 3564dad..417592f 100644
+--- a/htmlspec/changes/edit-a-rounding-rule/design.html
++++ b/htmlspec/changes/edit-a-rounding-rule/design.html
+@@ -17,6 +17,21 @@
+         <p>An invoice total is rounded half to even, to the cent.</p>
+         <p data-field="rationale">It removes the upward drift and is what the accountants use.</p>
+       </section>
++      <section class="decision" id="decision-flag-the-rounding" data-change="added" data-status="accepted">
++        <h3>Put the new rounding behind a flag <span class="hs-id">decision-flag-the-rounding</span></h3>
++        <p>Half-to-even rounding sits behind the flag <code>round-totals-half-to-even</code>, declared in <code>src/invoices/total.txt</code> and off by default. While the flag is off, a total rounds half up, as it did before this change. While it is on, a total rounds half to even as decision-round-half-to-even states. task-2-1 adds the flag. This is where the change meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++        <p data-field="rationale">An invoice total is something a customer sees: where a total falls exactly on a half cent, the amount billed changes, as 2.345 rounding to 2.34 rather than 2.35. Rollout 0.1.0 holds such a change to shipping behind a flag that is off by default.</p>
++      </section>
++      <section class="decision" id="decision-roll-back-by-the-flag" data-change="added" data-status="accepted">
++        <h3>Roll back by turning the flag off <span class="hs-id">decision-roll-back-by-the-flag</span></h3>
++        <p>The rollback is turning <code>round-totals-half-to-even</code> off. Every total computed after that rounds half up again. A total already issued while the flag was on keeps the rounding it was issued with: the rollback does not re-round or reissue an invoice. task-2-2 tests that turning the flag off restores half-up rounding. This is where the change meets rollout 0.1.0's req-plan-the-rollback.</p>
++        <p data-field="rationale">The flag is the one switch between the two rules, so turning it off is the whole rollback. Re-rounding an issued invoice would change a bill already sent, which this change does not do.</p>
++      </section>
++      <section class="decision" id="decision-stage-the-rollout" data-change="added" data-status="proposed">
++        <h3>Turn the flag on in stages <span class="hs-id">decision-stage-the-rollout</span></h3>
++        <p>The flag is turned on in stages, from a first group of customers to all of them. The stages, and who widens each, are not decided. The proposal and this design do not say how this project's customers are divided, or who may turn on a flag that changes what they are billed. Until both are named here, the change does not meet rollout 0.1.0's req-stage-the-rollout.</p>
++        <p data-field="rationale">Rollout 0.1.0 holds a change a customer sees to naming the stages of its rollout and who widens each. A first stage lets the changed totals be checked on a few customers' invoices before every customer's change.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/edit-a-rounding-rule/tasks.html b/htmlspec/changes/edit-a-rounding-rule/tasks.html
+index 3402899..be6f80a 100644
+--- a/htmlspec/changes/edit-a-rounding-rule/tasks.html
++++ b/htmlspec/changes/edit-a-rounding-rule/tasks.html
+@@ -23,6 +23,17 @@
+           <p data-field="note">Test that 2.345 rounds to 2.34 and 2.355 rounds to 2.36.</p>
+         </li>
+       </ul>
++      <h2>Roll out behind a flag</h2>
++      <ul>
++        <li class="task" id="task-2-1" data-change="added" data-state="todo">
++          <h3>Put half-to-even rounding behind a flag that is off by default <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In src/invoices/total.txt, declare the flag round-totals-half-to-even, off by default. A total rounds half to even while it is on and half up while it is off, as decision-flag-the-rounding states. Test it in src/invoices/total.test.txt: with the flag in its default state, 2.345 rounds to 2.35.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="todo">
++          <h3>Test that turning the flag off restores half-up rounding <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">In src/invoices/total.test.txt: with round-totals-half-to-even on, 2.345 rounds to 2.34; turned off again, 2.345 rounds to 2.35 and 2.355 to 2.36. This is the rollback decision-roll-back-by-the-flag states.</p>
++        </li>
++      </ul>
+     </main>
+   </body>
+ </html>

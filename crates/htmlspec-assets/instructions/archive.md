@@ -111,6 +111,9 @@ change's as-built record — the same file, not two. Two documents are in play a
 archival and there are exactly two: this specification, and the project's accepted
 specifications, which live outside the change directory.
 
+`evaluations/` holds the change's evaluation attempts, which are not documents and are never
+edited once a later attempt exists.
+
 ## Steps
 
 ### 1. Read the whole change
@@ -310,6 +313,27 @@ another is exact, so it is the program's.
 
 ### 4. Check, and reconcile what it reports
 
+**First, where the trusted base holds a commitment, evaluate the change as built.**
+`htmlspec status --change <change-name>` says whether it does. `htmlspec evaluate <change-name>
+--stage archive` writes the archive stage's first attempt, or, with `--again` where one exists,
+the next, with a fingerprint of every file outside the project's changes and accepted
+specifications that Git tracks or would add, as Git would store it. Commit, ignore, or remove a
+stray untracked file first, because a pipeline's checkout lacks it and reads the attempt as stale.
+Answer as at apply, against what was built: the specification, each task's state
+and deviation, and the code. A yes names the done tasks or this specification's requirements that
+meet the check; a task that is not done meets nothing. A check whose answer rests on a fact only
+the person holds, such as an owner, an approver, a sign-off, or a deadline the change depends on,
+is never answered yes on an invented or placeholder fact: stop and ask the person for it. A no
+means the change does not meet the commitment as built: do not archive it; say so, and take the
+work back to apply. `--check` below refuses until the archive verdict is `eligible`, and so does
+archival itself, `--yes` included.
+Any later edit to the change's documents or to a file the fingerprint covers makes the attempt
+stale, and so does rebasing the branch onto a newer base, so write another with `--again` and say
+why in `since`. Where you named the trusted base with `--trusted`,
+name it the same way to `evaluate` and to `archive`. A commitment's requirement is what that
+commitment asks of a change, not an obligation of the project: cite it as the commitment, its
+version, and the requirement's identifier.
+
 ```bash
 htmlspec archive <change-name-or-directory> --check
 ```
@@ -318,9 +342,9 @@ A change can be named rather than pathed: `htmlspec archive add-dark-mode` resol
 against the project, from any directory inside it.
 
 **`--check` performs nothing.** It applies every condition archival applies — the version
-comparison, the specification's presence, its declared kind, and its validation — and reports
-what it finds without moving anything. Use it here, because the merge in step 5 has not
-happened yet and you are asking a question rather than finishing.
+comparison, the specification's presence, its declared kind, its validation, and the archive
+evaluation's verdict — and reports what it finds without moving anything. Use it here, because
+the merge in step 5 has not happened yet and you are asking a question rather than finishing.
 
 It **refuses while the specification reports an error**. A change archived with an invalid
 specification would leave the accepted contract in a state the project's own tools reject.

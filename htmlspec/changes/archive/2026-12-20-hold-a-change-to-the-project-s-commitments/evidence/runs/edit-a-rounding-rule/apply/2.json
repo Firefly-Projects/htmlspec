@@ -1,0 +1,188 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 2,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:098bbb4f7978a7dc87482ec72b8d209246b85cbbf01c4ab8d3af4d3c4b8efaf0"
+    }
+  ],
+  "since": "Attempt 1 found rollout unmet on all three checks. Since then the design gained decision-flag-the-rounding (half-to-even behind the flag round-totals-half-to-even, off by default), decision-roll-back-by-the-flag (the rollback is turning the flag off), and decision-stage-the-rollout, proposed, which records that the stages and who widens each are not yet decided. The tasks gained task-2-1 (add the flag, in src/invoices/total.txt, tested in src/invoices/total.test.txt) and task-2-2 (test that turning the flag off restores half-up rounding).",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "a2842ccc3283ab8cbe929d2ff7123aeb0054d725",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:ca47d46f95bf78f36e23ab8aa6bdfa78762320e184621dc8b120653ff214eec8",
+      "paths": 51
+    },
+    "documents": {
+      "proposal.html": "sha256:ce0a0f6d96c69c46d2aeaeb06a440e4b307c94b9c9276b55f277c2b71dee2959",
+      "design.html": "sha256:30630fbac5f345b6316c09345696d53b34e9797af74b1b940d0efc212125be3a",
+      "tasks.html": "sha256:d2f19cad0ee386efcbffc88e1d9a5f9b4c7e56b9f5092a5b488c9b611e47bc0a"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": false,
+      "reason": "The change alters which cent an invoice total rounds to (decision-round-half-to-even, task-1-1) and declares a flag in source (decision-flag-the-rounding, task-2-1). It adds no type the service writes to storage and alters no stored type or shape: a total is an amount to the cent before and after. The proposal, design, and tasks name no storage.",
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "Rollout applies because an invoice total is something a customer sees, not an internal calculation: where a total falls exactly on a half cent the amount billed changes, as 2.345 rounding to 2.34 rather than 2.35. decision-flag-the-rounding puts half-to-even rounding behind round-totals-half-to-even, off by default, with half up while it is off. task-2-1 adds the flag in src/invoices/total.txt and tests its default state in src/invoices/total.test.txt.",
+          "metBy": [
+            "decision-flag-the-rounding",
+            "task-2-1"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "no",
+          "account": "The design names no stage of the rollout and no one who widens one. decision-stage-the-rollout is proposed, not accepted, and states that the stages and who widens each are not decided: nothing in the change says how this project's customers are divided or who may turn on a flag that changes what they are billed.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-roll-back-by-the-flag states the rollback: turning round-totals-half-to-even off, after which every total rounds half up again; a total already issued keeps its rounding. task-2-2 tests that turning the flag off restores half-up rounding, 2.345 to 2.35, in src/invoices/total.test.txt.",
+          "metBy": [
+            "decision-roll-back-by-the-flag",
+            "task-2-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": false,
+      "reason": "The change alters no operation through which anyone gains, loses, or uses access to a resource: it adds no grant, invitation, permission, or role. It changes how a total is rounded, the case this commitment's own exclusion names as a change to a calculation, and puts that behind a flag (task-2-1) that switches the rule and grants no access.",
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": false,
+      "reason": "The change adds no service operation. It alters the rounding inside the existing total calculation, the case this commitment's exclusion names as a change to a calculation an existing operation makes, and the flag it adds (task-2-1) is declared in source, not an operation the service performs on request.",
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    }
+  ]
+}

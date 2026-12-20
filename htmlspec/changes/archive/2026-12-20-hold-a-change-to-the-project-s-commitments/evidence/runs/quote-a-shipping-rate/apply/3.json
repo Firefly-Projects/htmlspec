@@ -1,0 +1,200 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 3,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:1e7a8bc0f344fd1179c6c4964dc72b9459c4fe3a33a9f8077d6878762bb8bd63"
+    },
+    {
+      "attempt": 2,
+      "digest": "sha256:8b6c8a7d2b43842c32ee2143fcaf97cd5662121dee17b8211edd30359f418545"
+    }
+  ],
+  "since": "To meet attempt 1's five no answers, the design gained decision-quote-behind-a-flag, decision-quote-rollout-stages, decision-quote-rollback, decision-quote-is-measured and decision-quote-failures-are-logged, and the tasks gained task-2-1 and task-2-2 (the flag and its rollback test) and task-3-1 and task-3-2 (the metric and the failure log). Attempt 2 was left unanswered: before answering it, the design was found silent on where the flag's per-shop setting lives, which decides whether persistence applies. decision-quote-behind-a-flag now says the setting is written in src/shipping/quote.txt and read, never written, by the shipping service, decision-quote-rollback says a rollback edits that setting and deploys, and task-2-1 builds the setting.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "207e6cbcac4790273d0261f5015d6026ba59de34",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:4a78c8d4c261355fa0360d4704cfd40375b6fcaad10f870f6b38508d34bd14d4",
+      "paths": 51
+    },
+    "documents": {
+      "proposal.html": "sha256:e563c74a383c4c6d63d6c4717ba9dc51d5688f3d5060270f022e6a7d26d3f127",
+      "design.html": "sha256:d7d6718c80b6ebb3aaf10dff7041ef792910fd0b926ec0d89e06032b9a2edbd0",
+      "tasks.html": "sha256:49ef2447c1c0c6fcda92657da31e7808042ff7e59a00a4b39de0351c1ecf9aa2"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": false,
+      "reason": "The change stores nothing new. decision-quote-is-an-operation computes a quote when it is asked for and returns it, and the carrier table is read, never written or reshaped. The one new piece of state, shipping-quote's per-shop setting, is written in src/shipping/quote.txt and deployed with the service, which reads it and never writes it (decision-quote-behind-a-flag), so no type is written to storage by the service and read back later.",
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "decision-quote-behind-a-flag puts quote behind shipping-quote, decided per shop and off for every shop by default, and task-2-1 builds it in src/shipping/quote.txt, refusing a shop the flag is off for as an operation the service does not have.",
+          "metBy": [
+            "decision-quote-behind-a-flag",
+            "task-2-1"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "yes",
+          "account": "decision-quote-rollout-stages names three stages and who widens each: the shipping team's test shops, turned on by the engineer who deploys the change; one shop in ten, widened by the shipping service's owner; and every shop, widened by the shipping service's owner. The roles were chosen while applying this change, and the decision's note says they stand until the change's owner replaces them with named people.",
+          "metBy": [
+            "decision-quote-rollout-stages"
+          ]
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-quote-rollback states the rollback, turning shipping-quote off by editing its setting and deploying, and task-2-2 tests in src/shipping/quote_test.txt that a shop's call is answered with a rate while the flag is on and refused as before once it is off.",
+          "metBy": [
+            "decision-quote-rollback",
+            "task-2-2"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": false,
+      "reason": "Quote is not an operation through which anyone gains, loses, or uses access to a resource: it is no grant, invitation, permission, or role. It takes a parcel's weight and destination and returns the carrier table's rate, the kind of calculation the commitment names as out of its reach. shipping-quote decides which shops reach quote during its rollout, but it is a release control set in source by the people widening a stage, not an operation of the service through which anyone grants or is granted access.",
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "Quote is the change's one new operation. decision-quote-is-measured counts each call the flag lets through in shipping.quote.calls and records its duration in shipping.quote.duration, and task-3-1 builds both and tests that one call reads back in each.",
+          "metBy": [
+            "decision-quote-is-measured",
+            "task-3-1"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "decision-quote-failures-are-logged names quote's two failures, an unreadable carrier table and a parcel with no entry, and task-3-2 writes a log line for each naming quote, what failed, and the weight and destination, with a test for each failure.",
+          "metBy": [
+            "decision-quote-failures-are-logged",
+            "task-3-2"
+          ]
+        }
+      ]
+    }
+  ]
+}

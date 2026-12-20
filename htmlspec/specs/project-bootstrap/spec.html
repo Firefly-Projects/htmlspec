@@ -50,18 +50,19 @@
           <h2>Requirements</h2>
           <section class="requirement" id="req-a-project-has-a-declared-root-holding-one-asset-store" data-change="unchanged">
             <h3>A project has a declared root holding one asset store <span class="hs-id">req-a-project-has-a-declared-root-holding-one-asset-store</span></h3>
-            <p>An HTMLSpec project SHALL be identified by a directory containing an <code>htmlspec/</code> directory. That directory SHALL hold the project's accepted specifications, its active changes, its archive, and <strong>its runbooks</strong>, each in its own place.</p>
+            <p>An HTMLSpec project SHALL be identified by a directory containing an <code>htmlspec/</code> directory. That directory SHALL hold the project's accepted specifications, its active changes, its archive, <strong>its runbooks</strong>, and its commitments, each in its own place.</p>
             <p><strong>The runbooks are a fourth place rather than a quiet extension of the first three.</strong> A procedure that is run repeatedly is not a change and does not archive, so it cannot live in <code>changes/</code> without being destroyed by the operation that ends a change. <code>runbook-authority</code> states what a runbook is and what it holds; this requirement states only that the project's root has a place for one.</p>
             <p><strong>This sentence is not declared closed, and the difference from the artifact-kind vocabulary is the argument for saying so.</strong> The set of kinds states that it is <code>CLOSED</code> and carries a guard test whose failure message calls adding one "a decision with a compatibility cost". This sentence has neither, and <code>project-migration</code> already established that the layout beneath the project root is only partly specified. So a fifth place is a modification with a stated reason rather than a closed set being reopened, and a later change adding one owes the same reason rather than a new argument about whether it may.</p>
+            <p><strong>The commitments are that fifth place, and this is their reason.</strong> A commitment is a standard a change must meet before its work starts and again before it is archived, and it is none of the four: it is not the contract, because its requirements bind a change rather than the project; it is not a change, because it outlives every change; it is never archived; and nobody runs it as a procedure. <code>commitments</code> states what a commitment is and how a change is held to it; this requirement states only that the project's root has a place for one.</p>
             <p>A project SHALL hold exactly one asset store, in its root, and every document in the project SHALL reference that store rather than a store of its own. A project storing one copy of its runtime is the whole point of the duplicate-detection rule the contract already states; a tool that gave each change its own copy would be reporting a defect it created itself.</p>
-            <p><strong>A runbook's documents are documents of the project and are covered by that sentence without exception.</strong> A runbook is a directory beneath the project root holding documents, which is the same shape a change is, and a store of its own there would be the measured 6-MB-per-change defect arriving at a new location.</p>
+            <p><strong>A runbook's documents are documents of the project and are covered by that sentence without exception.</strong> A runbook is a directory beneath the project root holding documents, which is the same shape a change is, and a store of its own there would be the measured 6-MB-per-change defect arriving at a new location. A commitment's documents are covered by it in the same way, for the same reason.</p>
             <article class="scenario" id="scenario-bootstrapping-an-empty-repository" data-change="unchanged">
               <h4>Bootstrapping an empty repository</h4>
               <dl>
                 <dt>When</dt>
                 <dd>a contributor bootstraps a project in a directory with no project in it</dd>
                 <dt>Then</dt>
-                <dd>the project root is created with places for accepted specifications, active changes, the archive, and runbooks, and one asset store is established in it</dd>
+                <dd>the project root is created with places for accepted specifications, active changes, the archive, runbooks, and commitments, and one asset store is established in it</dd>
               </dl>
             </article>
             <article class="scenario" id="scenario-two-changes-share-one-store" data-change="unchanged">
@@ -573,8 +574,8 @@
           </section>
           <section class="requirement" id="req-bootstrapping-is-repeatable-without-loss" data-change="unchanged">
             <h3>Bootstrapping is repeatable without loss <span class="hs-id">req-bootstrapping-is-repeatable-without-loss</span></h3>
-            <p>The bootstrap operation SHALL be safe to run on a project it has already established. On such a run it SHALL refresh the instructions for the selected tools, and SHALL leave the project's accepted specifications, active changes, archive, <strong>and runbooks</strong> unchanged.</p>
-            <p><strong>A runbook is named in that list rather than left to be inferred from it.</strong> A runbook is content a contributor wrote, so the reason the first three are protected applies to it unchanged, and a list that named three of four places would leave the fourth's protection resting on a reading.</p>
+            <p>The bootstrap operation SHALL be safe to run on a project it has already established. On such a run it SHALL refresh the instructions for the selected tools, and SHALL leave the project's accepted specifications, active changes, archive, <strong>runbooks, and commitments</strong> unchanged.</p>
+            <p><strong>A runbook is named in that list rather than left to be inferred from it.</strong> A runbook is content a contributor wrote, so the reason the first three are protected applies to it unchanged, and a list that named three of four places would leave the fourth's protection resting on a reading. A commitment is named there for the same reason: it is content a contributor wrote, and a list that named four of five places would leave the fifth's protection resting on a reading.</p>
             <p>The operation SHALL NOT overwrite a project's configuration once it exists. The operation SHALL NOT delete a file it did not write.</p>
             <p>Where the asset store is already present, the operation SHALL verify it against the pinned runtime and report a discrepancy rather than silently replacing it. Bytes that differ from the pin are a fact the contributor needs, and overwriting them would hide it.</p>
             <article class="scenario" id="scenario-re-running-on-an-established-project" data-change="unchanged">
@@ -583,7 +584,7 @@
                 <dt>When</dt>
                 <dd>the bootstrap operation runs on a project it already established</dd>
                 <dt>Then</dt>
-                <dd>the instructions for the selected tools are refreshed and the project's specifications, changes, archive, and runbooks are unchanged</dd>
+                <dd>the instructions for the selected tools are refreshed and the project's specifications, changes, archive, runbooks, and commitments are unchanged</dd>
               </dl>
             </article>
             <article class="scenario" id="scenario-a-runbook-survives-a-repeated-bootstrap" data-change="unchanged">
@@ -626,6 +627,17 @@
                 <dd>the bootstrap operation runs on a project containing instructions for tools it does not manage</dd>
                 <dt>Then</dt>
                 <dd>those files are left in place</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-commitment-survives-a-repeated-bootstrap" data-change="unchanged">
+              <h4>A commitment survives a repeated bootstrap</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a project holding a commitment a contributor wrote</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs again</dd>
+                <dt>Then</dt>
+                <dd>the commitment's four files are as they were, byte for byte</dd>
               </dl>
             </article>
           </section>

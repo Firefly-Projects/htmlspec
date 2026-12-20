@@ -49,11 +49,29 @@ pub const CHANGE_SPECIFICATION: &str = "specification.html";
 /// archival ends a change, and a procedure ended after its first run is a procedure destroyed.
 const RUNBOOKS: &str = "runbooks";
 
+/// Where a project keeps its commitments: the standards every change must meet before apply and
+/// again before archive.
+///
+/// The fifth place beneath the project root, beside [`SPECS`], [`CHANGES`], [`ARCHIVE`], and
+/// [`RUNBOOKS`], and none of them can hold one (the change `hold-a-change-to-the-project-s-
+/// commitments`, its design's decision 2). A commitment is not the contract, because its
+/// requirements bind a change rather than the project. It is not a change, because it outlives
+/// every change, and it is not a runbook, because nobody runs it.
+const COMMITMENTS: &str = "commitments";
+
+/// Where one change keeps its evaluation attempts, directly within its own directory, one
+/// directory per stage beneath it.
+///
+/// Per-change like [`EVIDENCE`], and beside it rather than within it: artifact-kinds' "A change's
+/// evidence is kept in the change and is not one of its documents" leaves evidence's format to its
+/// author, and an attempt is a file the program reads.
+const EVALUATIONS: &str = "evaluations";
+
 /// Where one runbook keeps the records of its runs, beneath its own directory.
 ///
-/// Not a fifth place beside [`SPECS`], [`CHANGES`], and [`RUNBOOKS`]: this is per-runbook, so
-/// there is no location for it until a runbook exists. That is why [`ProjectRoot::establish`] does
-/// not create it and [`ProjectRoot::runs`] takes a runbook's name.
+/// Not a place beside [`SPECS`], [`CHANGES`], [`RUNBOOKS`], and [`COMMITMENTS`]: this is
+/// per-runbook, so there is no location for it until a runbook exists. That is why
+/// [`ProjectRoot::establish`] does not create it and [`ProjectRoot::runs`] takes a runbook's name.
 const RUNS: &str = "runs";
 
 /// Where one change keeps its evidence, directly within its own directory.
@@ -162,6 +180,34 @@ impl std::fmt::Display for NotARunbookName {
 
 impl std::error::Error for NotARunbookName {}
 
+/// Why a string could not be the name of a new commitment.
+///
+/// A type of its own rather than [`NotARunbookName`], because the report names a commitment and
+/// where the project keeps them. The rule is a new runbook's, [`ProjectRoot::is_a_new_runbook_name`],
+/// because a commitment's name becomes a directory, a line of a report, and a word in every attempt
+/// that copies it, as a runbook's does.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NotACommitmentName {
+    /// The string as given.
+    pub given: String,
+}
+
+impl std::fmt::Display for NotACommitmentName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{:?} is not a name a new commitment can take. A commitment lives where the project \
+             keeps commitments, so its name is a plain name: no `/`, `\\`, or `..`, no character \
+             a terminal would not show as itself (a control character, whitespace but the plain \
+             space, or an invisible character), no leading dot, and not one the project's layout \
+             already uses: `assets`, `target`, `node_modules`, or `result`",
+            self.given
+        )
+    }
+}
+
+impl std::error::Error for NotACommitmentName {}
+
 /// A directory known to hold a project.
 ///
 /// Construction is the proof: a value of this type exists only where an `htmlspec/`
@@ -240,11 +286,15 @@ impl ProjectRoot {
         // Created at bootstrap rather than on a project's first runbook, because
         // `project-bootstrap` requires the operation to produce the project's places: a place
         // that does not exist until something is in it is not one a contributor can find.
+        //
+        // `commitments()` is the fifth place, created here for the same reason. A project holding
+        // none is held to none, and an empty directory is where a contributor looks to see that.
         for directory in [
             project.htmlspec(),
             project.specs(),
             project.archive(),
             project.runbooks(),
+            project.commitments(),
         ] {
             std::fs::create_dir_all(&directory)?;
         }
@@ -300,6 +350,40 @@ impl ProjectRoot {
         self.runbooks().join(name)
     }
 
+    /// Where the project's commitments live: the fifth place.
+    pub fn commitments(&self) -> PathBuf {
+        self.htmlspec().join(COMMITMENTS)
+    }
+
+    /// The directory a commitment of this name occupies.
+    ///
+    /// Unconditional, as [`Self::runbook`] is, for a name the program read from a directory entry.
+    pub fn commitment(&self, name: &str) -> PathBuf {
+        self.commitments().join(name)
+    }
+
+    /// The directory a commitment being created under `name` would occupy, refusing a name a new
+    /// commitment may not take: a path, or one [`Self::is_a_new_runbook_name`] refuses.
+    pub fn new_commitment(&self, name: &str) -> Result<PathBuf, NotACommitmentName> {
+        if Self::is_a_name(name) && Self::is_a_new_runbook_name(name) {
+            Ok(self.commitment(name))
+        } else {
+            Err(NotACommitmentName {
+                given: name.to_owned(),
+            })
+        }
+    }
+
+    /// Where the change whose directory is `change` keeps its attempts at `stage`.
+    ///
+    /// The change's directory rather than its name, because an archived change takes a new archive
+    /// attempt too (the change `hold-a-change-to-the-project-s-commitments`, its design's decision
+    /// 18), and an archived change is found in the archive by a dated name. Associated with the root
+    /// rather than composed by a caller, so the layout is stated here once.
+    pub fn evaluations(change: &Path, stage: crate::commitments::Stage) -> PathBuf {
+        change.join(EVALUATIONS).join(stage.name())
+    }
+
     /// Where the project records the first release subject to runbook publication.
     ///
     /// At the planning root rather than inside an archive, because the question it answers is about
@@ -319,10 +403,10 @@ impl ProjectRoot {
     /// recorded on [`Self::runbook`]: a location read from a directory entry is a second statement
     /// of where a thing lives, and the two agree until the day the layout moves.
     ///
-    /// **Not created by [`Self::establish`].** The project's four places are created at bootstrap
+    /// **Not created by [`Self::establish`].** The project's five places are created at bootstrap
     /// because a place that does not exist until something is in it is not one a contributor can
     /// find — and that argument is about the places a contributor looks for, of which there are
-    /// four. This one is per-runbook and cannot exist before its runbook does, so the operation
+    /// five. This one is per-runbook and cannot exist before its runbook does, so the operation
     /// that writes the first record creates it.
     pub fn runs(&self, runbook: &str) -> PathBuf {
         self.runbook(runbook).join(RUNS)
@@ -710,6 +794,72 @@ mod tests {
             "a bootstrapped project has no place for a runbook, so a contributor cannot find \
              where one goes"
         );
+        // The fifth place, for the same reason: a project holding no commitment shows it by an
+        // empty `commitments/`, where a contributor looks.
+        assert!(
+            project.commitments().is_dir(),
+            "a bootstrapped project has no place for a commitment, so a contributor cannot find \
+             where one goes"
+        );
+    }
+
+    /// A commitment lives beneath the project's commitments, beside the other places and in none
+    /// of them, and a change's attempts live beside its evidence, one directory per stage.
+    ///
+    /// Asserted against the shape rather than a spelled-out path, for the reason
+    /// `a_runbook_lives_beneath_the_projects_runbooks` gives.
+    #[test]
+    fn a_commitment_lives_beneath_the_projects_commitments() {
+        use crate::commitments::Stage;
+        let scratch = Scratch::new("commitment-path");
+        let project = ProjectRoot::establish(&scratch.0).expect("established");
+
+        assert_eq!(
+            project.commitment("security"),
+            project.commitments().join("security")
+        );
+        assert!(project.commitments().starts_with(project.htmlspec()));
+        for other in [
+            project.specs(),
+            project.changes(),
+            project.runbooks(),
+            project.assets(),
+        ] {
+            assert!(!project.commitments().starts_with(&other), "{other:?}");
+            assert!(!other.starts_with(project.commitments()), "{other:?}");
+        }
+
+        assert_eq!(
+            project.new_commitment("security").expect("a plain name"),
+            project.commitment("security")
+        );
+        // A new commitment's name is held to a new runbook's rule, and to a name's.
+        for given in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a\\b",
+            "a..b",
+            "a\tb",
+            "de\u{202E}ploy",
+            "assets",
+            "target",
+            "result",
+            ".hidden",
+        ] {
+            let error = project
+                .new_commitment(given)
+                .expect_err("a name a new commitment may not take was accepted");
+            assert_eq!(error.given, given);
+        }
+
+        let change = project.change("add-user-invitations");
+        for (stage, name) in [(Stage::Apply, "apply"), (Stage::Archive, "archive")] {
+            let place = ProjectRoot::evaluations(&change, stage);
+            assert_eq!(place, change.join("evaluations").join(name));
+            assert!(!place.starts_with(change.join(EVIDENCE)));
+        }
     }
 
     /// A name carrying a path separator is refused before anything is composed from it.
@@ -893,7 +1043,7 @@ mod tests {
         assert!(!project.runs("release").starts_with(project.changes()));
     }
 
-    /// Bootstrapping creates the project's four places and no `runs/` anywhere.
+    /// Bootstrapping creates the project's five places and no `runs/` anywhere.
     ///
     /// The negative half of the decision recorded on [`ProjectRoot::runs`]. Without this, removing
     /// the reasoning and creating the directory eagerly would pass every other test in this module:
@@ -1246,6 +1396,12 @@ mod tests {
                 RunbookDocument,
             ),
             ("htmlspec/runbooks/release/runs/0-1-0.html", RunbookDocument),
+            // A commitment's documents are none of the places a reference reaches beyond, so they
+            // reach only themselves, and a check names a requirement of its own document.
+            ("htmlspec/commitments/security/specification.html", Loose),
+            ("htmlspec/commitments/security/tasks.html", Loose),
+            // A change's attempts are JSON, and a stray document beside them is loose.
+            ("htmlspec/changes/a-change/evaluations/apply/x.html", Loose),
             // Loose: a change's evidence, the archive's own directory, a subdirectory of a change,
             // anywhere else beneath `htmlspec/`, and outside it.
             ("htmlspec/changes/a-change/evidence/record.html", Loose),

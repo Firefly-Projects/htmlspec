@@ -1,0 +1,49 @@
+diff --git a/htmlspec/changes/edit-a-rounding-rule/design.html b/htmlspec/changes/edit-a-rounding-rule/design.html
+index 1492e5a..3e8fbb1 100644
+--- a/htmlspec/changes/edit-a-rounding-rule/design.html
++++ b/htmlspec/changes/edit-a-rounding-rule/design.html
+@@ -17,6 +17,11 @@
+         <p><code>round</code> rounds a value half to even, to the number of places it is given.</p>
+         <p data-field="rationale">It removes the upward bias from the benchmark summary's means, and the summary is the function's only caller.</p>
+       </section>
++      <section class="decision" id="decision-a-half-is-an-exact-decimal-half" data-change="added" data-status="accepted">
++        <h3>A half is an exact decimal half <span class="hs-id">decision-a-half-is-an-exact-decimal-half</span></h3>
++        <p><code>round</code> reads its value as the exact decimal it is given. A value is a tie when its digits after the given places are exactly a 5, as 2.345 is at two places, and a tie goes to the even neighbour. <code>round</code> does not instead round the nearest binary floating-point value. This change does not alter the benchmark summary, so its means are rounded this way only where they reach <code>round</code> as exact decimals.</p>
++        <p data-field="rationale">The design did not say what counts as a half, so this was decided during implementation. The results task-1-2 tests, round(2.345, 2) is 2.34 and round(2.355, 2) is 2.36, hold only for exact decimals. The nearest binary double to 2.345 is 2.3450000000000001954, above the half, and the nearest to 2.355 is 2.3549999999999999822, below it. Rounding those doubles gives 2.35 for both under either rule, so the tests would fail, and half to even would see a tie only at an exact binary fraction such as 0.125.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/edit-a-rounding-rule/tasks.html b/htmlspec/changes/edit-a-rounding-rule/tasks.html
+index 0f0d330..ee91944 100644
+--- a/htmlspec/changes/edit-a-rounding-rule/tasks.html
++++ b/htmlspec/changes/edit-a-rounding-rule/tasks.html
+@@ -14,11 +14,12 @@
+     <main>
+       <h2>Tasks</h2>
+       <ul>
+-        <li class="task" id="task-1-1" data-change="added" data-state="todo">
++        <li class="task" id="task-1-1" data-change="added" data-state="done">
+           <h3>Round half to even <span class="hs-id">task-1-1</span></h3>
+           <p data-field="note">Change <code>round</code>, in src/lib/numbers.txt.</p>
++          <p data-field="deviation">src/lib/numbers.txt already stated that <code>round</code> rounds half to even when the change was added, in commit 50aa882, so that part needed no edit. The edit made here adds more than the task asked: <code>round</code> reads its value as the exact decimal it is given, so a tie is a value whose digits after the given places are exactly 5, as decision-a-half-is-an-exact-decimal-half records.</p>
+         </li>
+-        <li class="task" id="task-1-2" data-change="added" data-state="todo">
++        <li class="task" id="task-1-2" data-change="added" data-state="done">
+           <h3>Test the rounding <span class="hs-id">task-1-2</span></h3>
+           <p data-field="note">Test that round(2.345, 2) is 2.34 and round(2.355, 2) is 2.36.</p>
+         </li>
+diff --git a/src/lib/numbers.txt b/src/lib/numbers.txt
+index adc00f4..005860a 100644
+--- a/src/lib/numbers.txt
++++ b/src/lib/numbers.txt
+@@ -1 +1 @@
+-round(value, places): round half to even to the given number of places
++round(value, places): round half to even to the given number of places, reading value as the exact decimal it is given, so a tie is a value whose digits after those places are exactly 5
+diff --git a/src/lib/numbers.test.txt b/src/lib/numbers.test.txt
+new file mode 100644
+index 0000000..627c0c2
+--- /dev/null
++++ b/src/lib/numbers.test.txt
+@@ -0,0 +1 @@
++test round: round(2.345, 2) is 2.34, and round(2.355, 2) is 2.36, each value an exact decimal tie at two places

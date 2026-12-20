@@ -1,0 +1,18 @@
+# Source this. rec <dir under the scratch root> <command>: runs the command there with tools/d
+# first on the search path, and appends the command, its stdout, its stderr, and its exit to the log.
+S=$SCRATCH
+LOG=$S/e2e/log.txt
+N=$S/e2e/.n
+rec() {
+  local dir=$1; shift
+  local n=$(( $(cat $N 2>/dev/null || echo 0) + 1 )); echo $n > $N
+  local out=$S/e2e/.out err=$S/e2e/.err
+  ( cd "$S/$dir" && PATH=$S/tools/d:$PATH eval "$*" ) > $out 2> $err
+  local code=$?
+  {
+    printf '[%d] $ cd %s && %s\n' $n "$dir" "$*"
+    if [ -s $out ]; then printf -- '--- stdout\n'; cat $out; [ -n "$(tail -c1 $out)" ] && echo; fi
+    if [ -s $err ]; then printf -- '--- stderr\n'; cat $err; [ -n "$(tail -c1 $err)" ] && echo; fi
+    printf 'exit %d\n\n' $code
+  } | tee -a $LOG
+}

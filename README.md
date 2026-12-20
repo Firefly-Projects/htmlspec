@@ -38,7 +38,7 @@ Why not write Markdown and render it? Because two representations raise question
 
 ## What a project keeps
 
-An HTMLSpec project lives in `htmlspec/` and keeps three kinds of document. Each is a page a person reads. Each is also structured so that an agent, a validator, and a Git diff can address every part of it.
+An HTMLSpec project lives in `htmlspec/` and keeps its specifications, its changes, its runbooks, and its commitments. Each is made of pages a person reads. Each is also structured so that an agent, a validator, and a Git diff can address every part of it.
 
 ### Specifications: the contract
 
@@ -225,6 +225,48 @@ flowchart LR
 ```
 
 The output is the same on every machine, because nodes and arrows are sorted by name. A name reaches a label escaped, `%` included, so no name can break the diagram or act as a Mermaid directive.
+
+### Commitments: standards every change meets
+
+Some standards hold every change: who may reach a resource is named and enforced, a new stored type survives a round trip, a launch can be rolled back. A specification states what the project promises. A commitment states what every change must show before its work starts and again before it is archived. HTMLSpec keeps each one in `htmlspec/commitments/<name>/`.
+
+`htmlspec new commitment <name>` starts one. It writes a specification whose requirements say what a change must meet, and whose checks are yes/no questions that each name the requirement they check. It also writes a tasks document of the kinds of work that meet them, a `VERSION` at 0.1.0, and a changelog. A commitment's requirements are what it asks of a change. They are not the project's obligations, which remain what its accepted specifications state.
+
+A change is held to the commitments of a **trusted base**, a Git revision the change cannot have written: `origin/HEAD`, or the branch `--trusted` names. They are read from Git's objects, never from the working tree. A change that weakens a commitment is still asked the commitment as the base holds it, and its edit holds later changes once it merges.
+
+The agent answers, and the program checks. `htmlspec evaluate <change> --stage apply` writes an attempt, `evaluations/apply/1.json`, with every check unanswered. The agent decides whether each commitment applies, and answers each check yes, no, or not applicable, with an account. A yes names the units of the change that meet it. The program checks that every check is answered, that the attempt still matches the change's documents, the base's commitments, and at archival the implementation, and that no earlier attempt was edited. `--again` writes the next attempt and keeps the ones before it, so a no that a revision fixed stays on record, and it refuses while an attempt is malformed: repair the current one in place, or restore a sealed one from Git.
+
+The implementation is every file outside `htmlspec/changes/`, `htmlspec/specs/`, and `htmlspec/runbook-releases.json` that Git tracks or would add, the ones `git ls-files --cached --others --exclude-standard` lists, each read as Git would store it: after its clean filters and line-ending conversion, LFS included, with the mode Git would record under `core.fileMode`, and from the index for a path outside a sparse checkout. So the same commit reads alike on every machine. Ignored files are not read, and untracked ones are, so commit, ignore, or remove a stray file before an archive evaluation, or the pipeline, which lacks it, reads the attempt as stale.
+
+In Claude Code it looks like this:
+
+```text
+You:   /htmlspec:apply add-user-invitations
+Agent: origin/HEAD holds one commitment, security 0.1.0, so no task
+       starts yet. I evaluated the change, and two of its four checks
+       are no: no task tests a refused invitation, and nothing audits
+       one. I added task 1.4 for both, evaluated again, and answered
+       every check yes. The apply evaluation is eligible, 1 met.
+       Starting task 1.1.
+
+You:   /htmlspec:archive add-user-invitations
+Agent: I evaluated the change as built, and every check is yes against
+       the done tasks and the code. The archive evaluation is eligible,
+       1 met, so archival can go on.
+```
+
+If the code changes after that, archival refuses until the change is evaluated again. Here the audit call was removed, and `htmlspec archive --check` printed, beside its other lines and the answer to each check:
+
+```text
+$ htmlspec archive add-user-invitations --check
+  commitments: 1 held at origin/HEAD (176ef31a9182), read from Git and never from the working tree
+  archive evaluation: stale (attempt 1 of 1)
+    stale: the implementation has changed since the attempt: the fingerprint of what Git tracks or would add outside the project's changes and accepted specifications, 17 paths now and 17 then, differs
+    security 0.1.0: stale (was met)
+htmlspec: archival does not proceed while the archive evaluation is stale, and nothing overrides that, --yes included. Write the next attempt with `htmlspec evaluate add-user-invitations --stage archive --again`, say in `since` why, and answer every check against what was built
+```
+
+Not applicable is reported apart from met, never as met: a change that only edits a calculation reads `eligible: 0 met, 1 not applicable`. The two gates differ. The apply gate is a step the agent takes: no command performs apply, so the program cannot stop an edit, and the installed `apply` workflow evaluates the change before its first task. The archive gate is the program's: `htmlspec archive` and its `--check` refuse while the archive evaluation is anything but eligible, and `--yes` does not override them. A pull request's pipeline checks out the pull request's head, not the merge commit, and runs `htmlspec evaluate --check --trusted origin/main`, which reads every change the pull request archives and every active change it edits that holds an archive attempt, and names any it leaves unchecked. A branch rebased onto a newer base holds that base's commits, so it needs a new archive attempt. A project that holds no commitment is unaffected, and `htmlspec status` says so in one line.
 
 ## Getting started
 
@@ -426,7 +468,7 @@ Every 1.x release keeps three promises, each stated by an accepted requirement:
 - **Documents stay valid within the contract's major version.** document-schema's "The contract's version is a semantic version" states it, and it is worded about the contract's version, the one a document declares in its `htmlspec-version` meta, not about the program's release: every 1.x release so far reads and writes contract `1.0.0`. Within a major version of the contract, a document one version accepts gains no error under any later version, unless the earlier version accepted it by a defect, which the release's changelog names. Warnings are not covered. Contract `1.0.0` is the `0.7.0` vocabulary, unchanged, so a document that declares `0.1.0` to `0.7.0` still validates. The suite checks that each conformance fixture gains no error under `1.0.0` that it lacked under the version it declares. It cannot check that a rule added later leaves a valid document valid, so review holds that line: a change to what a fixture expects is a change to the contract.
 - **Upgrade every machine before adopting a newer runbook format.** A binary refuses a runbook declaration in a format newer than it reads, and names the formats it does read: 1.0 refuses `preflight/v2`, and 1.1 refuses `preflight/v3`. runbook-portability's "Machine requirements are explicit and mechanically checkable" states it.
 
-The suite holds the surface to one file per released minor, [`1.0.json`](crates/htmlspec-cli/tests/surface/1.0.json), [`1.1.json`](crates/htmlspec-cli/tests/surface/1.1.json), [`1.2.json`](crates/htmlspec-cli/tests/surface/1.2.json), [`1.3.json`](crates/htmlspec-cli/tests/surface/1.3.json), and [`1.4.json`](crates/htmlspec-cli/tests/surface/1.4.json), each read from the program's own parser: the program keeps everything an earlier file of its major records, and the current minor's file records exactly what it does. Each payload has a published JSON Schema under [`crates/htmlspec-cli/schema/payload/`](crates/htmlspec-cli/schema/payload/). A published schema admits a field it does not declare, so output from a later 1.x release still validates against it. The suite reads the same schemas strictly, so the program writes only what its schema declares.
+The suite holds the surface to one file per released minor, [`1.0.json`](crates/htmlspec-cli/tests/surface/1.0.json), [`1.1.json`](crates/htmlspec-cli/tests/surface/1.1.json), [`1.2.json`](crates/htmlspec-cli/tests/surface/1.2.json), [`1.3.json`](crates/htmlspec-cli/tests/surface/1.3.json), [`1.4.json`](crates/htmlspec-cli/tests/surface/1.4.json), and [`1.5.json`](crates/htmlspec-cli/tests/surface/1.5.json), each read from the program's own parser: the program keeps everything an earlier file of its major records, and the current minor's file records exactly what it does. Each payload has a published JSON Schema under [`crates/htmlspec-cli/schema/payload/`](crates/htmlspec-cli/schema/payload/). A published schema admits a field it does not declare, so output from a later 1.x release still validates against it. The suite reads the same schemas strictly, so the program writes only what its schema declares.
 
 **Observed, not promised.** A run's record is read across 1.1 and 1.2 both ways. A record 1.2 writes states its runbook's release in its head, and 1.1 reads that record and ignores the line. A record 1.1 wrote states no release, and 1.2 reads it, and it meets a `preflight/v3` run check only where the check names no `atLeast`. This was observed when 1.2.0 was reviewed, and no requirement promises it.
 
@@ -438,6 +480,7 @@ Nothing here is required. The [changelog](CHANGELOG.md) says what each release c
 - **1.2:** a runbook can require a passed run of another with a `preflight/v3` `run` check, and `htmlspec list --runbooks --graph` draws who requires whom.
 - **1.3:** `htmlspec run <runbook> --status` shows how far each run has come, and `--status <record>` shows one run's steps, outcomes, and release. A script reads it with `--json`.
 - **1.4:** three agent workflows for runbooks, `runbook`, `run`, and `review`, which `htmlspec init` installs with the tools the project uses.
+- **1.5:** commitments, standards every change meets: `htmlspec new commitment`, `htmlspec evaluate` and its `--check` for a pipeline, each commitment's outcome and the verdict in `htmlspec status`, and archival's refusal while the archive evaluation does not permit. A project that holds no commitment needs none of it.
 
 1.1.1, 1.2.1, and 1.2.2 give a project nothing new to adopt. 1.1.1 gave people an install path through WSL and every route without Nix, 1.2.1 this section, and 1.2.2 a word from `format --upgrade-assets` and `format --fallback` about each runbook they rewrite.
 
@@ -470,13 +513,14 @@ htmlspec init --tools claude,codex  # or name the tools and skip the prompt
 htmlspec init --tools none          # or install no agent instructions at all
 ```
 
-It creates `htmlspec/` with `specs/`, `changes/`, `changes/archive/`, and `runbooks/`. It establishes **one** shared asset store at `htmlspec/assets/`, writes a `spec.nix` declaration, and installs the workflow instructions for the tools you choose. It detects which tools your project uses and preselects them.
+It creates `htmlspec/` with `specs/`, `changes/`, `changes/archive/`, `runbooks/`, and `commitments/`. It establishes **one** shared asset store at `htmlspec/assets/`, writes a `spec.nix` declaration, and installs the workflow instructions for the tools you choose. It detects which tools your project uses and preselects them.
 
-`init` is safe to run again. It refreshes the instructions and leaves your specifications, changes, archive, and runbooks alone. That is how a project picks up a newer version's instructions.
+`init` is safe to run again. It refreshes the instructions and leaves your specifications, changes, archive, runbooks, and commitments alone. That is how a project picks up a newer version's instructions.
 
 ```sh
 htmlspec new change add-dark-mode                # a change: proposal, design, and tasks
 htmlspec new runbook deploy                      # a runbook: specification, tasks, VERSION, changelog
+htmlspec new commitment security                 # a commitment: specification, tasks, VERSION, changelog
 htmlspec new document specification s.html       # or one document of a given kind
 htmlspec validate                                # every document in the project
 htmlspec validate proposal.html --strict         # one document, warnings fatal
@@ -491,6 +535,9 @@ htmlspec preflight release                       # can this runbook start here?
 htmlspec run publish --status                    # how far each of its runs has come
 htmlspec run publish --status v1.2.1             # one run: its steps, outcomes, and release
 htmlspec show add-dark-mode --diff               # each requirement it modifies, beside the accepted one
+htmlspec evaluate add-dark-mode --stage apply    # start an evaluation against the project's commitments
+htmlspec evaluate add-dark-mode --stage archive --again  # the next attempt, keeping every earlier one
+htmlspec evaluate --check --trusted origin/main  # in a pipeline: check what a pull request archives
 htmlspec archive add-dark-mode                   # check a change before archiving it
 htmlspec validate --json                         # structured diagnostics on stdout
 htmlspec -v                                      # the version, as --version and -V print it
@@ -519,6 +566,8 @@ The verb names the most an operation writes in any invocation, so `put format --
 | Create a change | `new change` | `post change` |
 | Create a document | `new document` | `post document` |
 | Create a runbook | `new runbook` | `post runbook` |
+| Create a commitment | `new commitment` | `post commitment` |
+| Evaluate a change against the project's commitments | `evaluate` | `post evaluation` |
 | Register a store | `store add` | `post registration` |
 | Start a run of a runbook | `run` | `post run` |
 | Promote a staged migration | `migrate promote` | `post promotion` |
@@ -673,16 +722,25 @@ htmlspec/
 │   │   ├── proposal.html              The value, need, and scope
 │   │   ├── design.html                Architecture and technical reasoning
 │   │   ├── tasks.html                 The work items and their states
-│   │   └── specification.html         The settled contract, produced at archival
+│   │   ├── specification.html         The settled contract, produced at archival
+│   │   └── evaluations/               Its attempts against the commitments, never rewritten
+│   │       ├── apply/1.json
+│   │       └── archive/1.json
 │   └── archive/
 │       └── 2026-08-04-add-dark-mode/  Every document intact, and a VERSION file
-└── runbooks/
-    └── release/
-        ├── specification.html         What the procedure is for, and its hazards
-        ├── tasks.html                 The steps, in order
+├── runbooks/
+│   └── release/
+│       ├── specification.html         What the procedure is for, and its hazards
+│       ├── tasks.html                 The steps, in order
+│       ├── VERSION
+│       ├── CHANGELOG.md
+│       └── runs/                      One record per run
+└── commitments/
+    └── security/
+        ├── specification.html         What every change must meet, and its checks
+        ├── tasks.html                 The kinds of work that meet it, read and never copied
         ├── VERSION
-        ├── CHANGELOG.md
-        └── runs/                      One record per run
+        └── CHANGELOG.md
 ```
 
 The asset store is the project's, not each change's. One copy of the runtime serves the whole project, however many changes it holds.
@@ -868,6 +926,8 @@ Release 1.3.2 fixes **a toolchain check of a development shell that imports from
 Release 1.3.3 fixes **the count of a run's outcomes**: `htmlspec run <runbook> --status <record>` counts a requirement as having an outcome only where the record says its check ran, as `--check` reads it, so a run just started reads none rather than all, and `htmlspec instructions --help` names every stage the program installs. It was archived and not published on its own, so it reaches every channel in 1.4.0.
 
 Release 1.4.0 adds **agent workflows for runbooks**: `runbook` writes a runbook or revises one inside a change, `run` works a run from preflight to its landing and stops for a person's go before anything that writes outside its clone, and `review` reads a finished record before it lands and writes nothing. `htmlspec init` tells a Codex user each skill's real name, and this repository's publish runbook asks for the go in its own words.
+
+Release 1.5.0 adds **commitments, standards every change meets**: `htmlspec new commitment` writes one under `htmlspec/commitments/`, and `htmlspec evaluate` asks a change every check of the commitments a trusted base holds, before its work starts and again before it is archived. The agent judges each commitment and answers each check, and the program checks the answers against the change's documents, the base, and the implementation, and keeps every attempt. `htmlspec archive` refuses until the archive evaluation is eligible, `--yes` included, and `htmlspec evaluate --check` is the same gate for a pull request's pipeline. See [Commitments](#commitments-standards-every-change-meets).
 
 **What 1.x promises** is set out under [Upgrading](#what-1x-promises): the command surface only grows, documents stay valid within the contract's major version, and the suite holds both.
 

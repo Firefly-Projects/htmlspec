@@ -1,0 +1,30 @@
+$ cd w/a0e4701d && tools/a/htmlspec status --change launch-saved-searches
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 10 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (d392e2cc1f88), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 2 of 2)
+    unmet: rollout's check verify-the-rollout-is-staged is answered no: decision-saved-searches-ship-behind-a-flag turns the flag on one customer at a time, which lets the rollout be staged, but the design names no stage and no one who widens one, and its rationale says so. The stages and who widens each are a release decision about the person's customers and team that nothing in the change determines, so they were not invented here.
+    persistence 0.1.0: met
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): A saved search is the one new persisted type. task-2-2 tests, in tests/search/saved-search-record.txt, that a saved search written and read back is unchanged. Met by task-2-2.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): decision-saved-search-records-are-versioned gives the saved-search record a format version, starting at 1. task-2-2 makes the reader check it before any other field and tests that a record with an unknown version is refused. Met by decision-saved-search-records-are-versioned, task-2-2.
+    rollout 0.1.0: unmet
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): task-2-1 adds the saved-searches flag, off by default, and task-2-7 shows the save button and the home-page list only where it is on, testing that neither appears at the default. decision-saved-searches-ship-behind-a-flag states it. Met by task-2-1, task-2-7, decision-saved-searches-ship-behind-a-flag.
+      no             Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): decision-saved-searches-ship-behind-a-flag turns the flag on one customer at a time, which lets the rollout be staged, but the design names no stage and no one who widens one, and its rationale says so. The stages and who widens each are a release decision about the person's customers and team that nothing in the change determines, so they were not invented here.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-saved-searches-ship-behind-a-flag states the rollback: turn the flag off, which restores the earlier search page and home page and keeps saved searches stored. task-2-8 tests that turning the flag off restores the earlier pages, and that turning it on again shows the saved search. Met by decision-saved-searches-ship-behind-a-flag, task-2-8.
+    security 0.1.0: met
+      yes            Is the authorized principal named? (verify-the-principal-is-named): decision-only-the-saver-reaches-a-saved-search names the principal: only the signed-in customer who saved a search may save into their list, list it, or run it, and the home page lists that customer's own. The commitment is still judged to apply on its wording "gains, loses, or uses access to a resource": saving a search makes a customer's record reachable and the home-page list reaches it, although neither is one of its examples (a grant, an invitation, a permission, a role). Met by decision-only-the-saver-reaches-a-saved-search.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): task-2-3 builds the check in the search service that holds saved searches (src/search/saved-searches-service.txt), taking the customer from the signed-in session and never from the request, so a page or client that skips the check is still refused. Met by task-2-3.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): task-2-3's test, tests/search/saved-searches-access.txt, covers both operations: a request that is not signed in is refused, and a customer asking to list another customer's saved searches or to save into another customer's list is refused with nothing changed. Met by task-2-3.
+      yes            Is the operation audited? (verify-the-operation-is-audited): Saving a search is the operation that makes a new saved search reachable. task-2-4 makes each save write an audit record naming the customer who saved and the saved search, and tests it in tests/search/saved-searches-audit.txt. Listing changes no one's access, so it writes none. Met by task-2-4.
+    telemetry 0.1.0: met
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): The two new operations are saving a search and listing saved searches. task-2-5 gives each a call counter and a duration timer, and tests them in tests/search/saved-searches-metrics.txt. Met by task-2-5.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): task-2-6 logs each failure of either operation with the operation and what failed, and tests it with storage down in tests/search/saved-searches-failures.txt. Met by task-2-6.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0

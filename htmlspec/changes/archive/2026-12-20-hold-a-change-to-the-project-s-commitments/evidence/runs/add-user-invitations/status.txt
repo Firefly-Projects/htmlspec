@@ -1,0 +1,30 @@
+$ cd w/70b31fbe && tools/a/htmlspec status --change add-user-invitations
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 16 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (d392e2cc1f88), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 2 of 2)
+    unmet: rollout's check verify-the-rollout-is-staged is answered no: The design still names no stage of the rollout and no one who widens one. Its Not decided yet section records the gap, because the stages and the people who widen them are the change owner's to name and nothing in the change or the repository says who they are.
+    persistence 0.1.0: met
+      yes            Is every new persisted type covered by a round-trip test? (verify-the-round-trip-is-tested): The change persists two new types. task-2-2 writes the stored invitation and reads it back unchanged, and task-4-2 reads both audit records back unchanged after an invitation and its acceptance. The access accepting gives is a type the workspace already stores, and the design says the change does not alter its shape. Met by task-2-2, task-4-2.
+      yes            Does each new stored shape carry a version its reader checks? (verify-the-stored-shape-is-versioned): decision-an-invitation-is-held-until-accepted and decision-each-grant-is-audited give both new stored shapes a version. task-2-1 makes the invitation's reader check it before reading the rest, task-4-1 does the same for the audit record's reader, and task-2-2 tests that a version the reader does not know is refused. Met by decision-an-invitation-is-held-until-accepted, decision-each-grant-is-audited, task-2-1, task-4-1, task-2-2.
+    rollout 0.1.0: unmet
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): decision-invitations-ship-behind-a-flag puts both endpoints behind the flag invitations, off by default, and task-0-1 builds the flag before any other task. Met by decision-invitations-ship-behind-a-flag, task-0-1.
+      no             Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): The design still names no stage of the rollout and no one who widens one. Its Not decided yet section records the gap, because the stages and the people who widen them are the change owner's to name and nothing in the change or the repository says who they are.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-the-rollback-turns-the-flag-off states the rollback: turning invitations off returns customers to the earlier behaviour. task-6-1 tests that with the flag off both endpoints answer as a route that does not exist, and nothing is sent, stored, or granted. Met by decision-the-rollback-turns-the-flag-off, task-6-1.
+    security 0.1.0: met
+      yes            Is the authorized principal named? (verify-the-principal-is-named): decision-administrators-invite names who may invite: an administrator of the workspace. decision-the-invited-person-accepts names who may accept: the person the invitation was sent to, shown by the token it carried to their address. Met by decision-administrators-invite, decision-the-invited-person-accepts.
+      yes            Is the decision enforced by the service? (verify-the-decision-is-enforced): task-1-2 builds the administrator check in the invitation service, as decision-the-service-checks decides, and task-3-2 builds the token check in the same service, as decision-the-service-checks-the-token decides. The invitation service holds the invitations and writes the access, and neither check is left to the caller. Met by decision-the-service-checks, decision-the-service-checks-the-token, task-1-2, task-3-2.
+      yes            Are unauthorized requests covered by tests? (verify-refusals-are-tested): task-1-4 tests that a caller who is not an administrator is refused, with nothing sent, stored, or audited. task-3-4 tests that a token the service does not hold, and a token already accepted, are each refused with no access granted. Met by task-1-4, task-3-4.
+      yes            Is the operation audited? (verify-the-operation-is-audited): decision-each-grant-is-audited decides an audit record for each invitation and each acceptance, naming who acted and what changed. task-4-1 writes both records, and task-4-2 reads them back and tests that a refused request leaves none. Met by decision-each-grant-is-audited, task-4-1, task-4-2.
+    telemetry 0.1.0: met
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): task-5-1 gives invitations.invite and invitations.accept each a call counter and a duration timer, as decision-each-operation-is-observed decides, and tests that both are read after a call of each. Met by decision-each-operation-is-observed, task-5-1.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): task-5-2 logs each failure of either operation with the operation's name and what failed: a refused caller, an unknown or accepted token, or the sender or the store failing. It tests the line when the sender is down. Met by decision-each-operation-is-observed, task-5-2.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0

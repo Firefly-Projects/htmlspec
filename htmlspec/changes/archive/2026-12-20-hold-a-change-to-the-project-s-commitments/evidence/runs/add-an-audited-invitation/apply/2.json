@@ -1,0 +1,210 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 2,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:0000aeb7655ac1221a31853be964079fd02c9fc7026d7bb137339a21f8a539dd"
+    }
+  ],
+  "since": "Since attempt 1, the design gained six decisions that answer its seven noes: decision-the-invitation-is-measured and decision-each-failure-is-logged for telemetry, decision-the-invitation-is-flagged and decision-the-rollback-is-the-flag for rollout, and decision-the-audit-record-is-versioned and decision-the-audit-record-is-tested-through-storage for persistence. It also gained a passage recording that the rollout's stages, and who widens each, are not yet decided. The tasks gained task-1-5 to task-1-10, which build and test those decisions and name their files and tests. No task has left todo, and the proposal is unchanged.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "d392e2cc1f88026e4b5ab978ac29309899b71195"
+  },
+  "evaluated": {
+    "head": "ddd2f2d8d500146e00f4b97ae6c4fdd43c4591f7",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:1cd9a72e9e8d6a2574b82a0f08f75a052fc3588ffa0add81f549612b96d64f36",
+      "paths": 53
+    },
+    "documents": {
+      "proposal.html": "sha256:93b2e4d02f2235356b0484d29d112b5a7b3ca05406fd3da6bbf444b9e19a3b4c",
+      "design.html": "sha256:7c79ba3cba83b61360ab3a6b512cf7a39aff985a585bb6a8dc375e74ac6b1f52",
+      "tasks.html": "sha256:f585cf2965479e5ae6f731deee0e018820ef86d7d86295981462869d0395ccd9"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": "yes",
+          "account": "The audit record is the one type this change persists. decision-the-audit-record-is-tested-through-storage states the round trip, and task-1-10 tests it in tests/invitations/audit.txt: a record written to storage reads back equal to the record written.",
+          "metBy": [
+            "decision-the-audit-record-is-tested-through-storage",
+            "task-1-10"
+          ]
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": "yes",
+          "account": "decision-the-audit-record-is-versioned gives the audit record version 1 as its first field, and task-1-9 makes the reader in src/invitations/audit.txt check it before reading the rest and refuse an unknown version, with a test of the refusal.",
+          "metBy": [
+            "decision-the-audit-record-is-versioned",
+            "task-1-9"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "decision-the-invitation-is-flagged puts POST /invitations behind the invitations flag, off by default, and task-1-5 declares the flag in src/invitations/flag.txt and makes the endpoint in src/invitations/endpoint.txt answer not found while it is off.",
+          "metBy": [
+            "decision-the-invitation-is-flagged",
+            "task-1-5"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "no",
+          "account": "The design now records, under Not yet decided, that the rollout's stages and who widens each are undecided, and names neither. Who may widen a customer-facing rollout is not recorded anywhere in the repository, so the change cannot name it without the person who owns the change.",
+          "metBy": []
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-the-rollback-is-the-flag states the rollback, turning the invitations flag off, and task-1-6 tests in tests/invitations/rollback.txt that once the flag is off POST /invitations answers not found, nothing is sent, and no audit record is written.",
+          "metBy": [
+            "decision-the-rollback-is-the-flag",
+            "task-1-6"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": "yes",
+          "account": "decision-administrators-invite names who may perform the change's one operation that alters access: only an administrator of the workspace may invite a person to it. The decisions added since attempt 1 add no operation that alters access.",
+          "metBy": [
+            "decision-administrators-invite"
+          ]
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": "yes",
+          "account": "decision-the-service-checks places the check in the invitation service, and task-1-2 builds it there, in src/invitations/service.txt, refusing a caller who is not an administrator. The flag in task-1-5 sits in front of the service and does not replace its check.",
+          "metBy": [
+            "decision-the-service-checks",
+            "task-1-2"
+          ]
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": "yes",
+          "account": "task-1-3 tests that a non-administrator and an unauthenticated caller are refused and that nothing is sent. The invitation is the change's one operation that alters access.",
+          "metBy": [
+            "task-1-3"
+          ]
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": "yes",
+          "account": "decision-each-invitation-is-audited and task-1-4 write an audit record for each invitation naming the administrator and the address invited, and task-1-4 tests that the record names both.",
+          "metBy": [
+            "decision-each-invitation-is-audited",
+            "task-1-4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "The invitation is the change's one new service operation. decision-the-invitation-is-measured counts and times each call with its outcome, and task-1-7 builds that in src/invitations/service.txt and tests it in tests/invitations/telemetry.txt.",
+          "metBy": [
+            "decision-the-invitation-is-measured",
+            "task-1-7"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "decision-each-failure-is-logged names the invitation's failures, a send that fails and an audit write that fails, and task-1-8 logs each with the operation and what failed in src/invitations/service.txt and tests both in tests/invitations/telemetry.txt.",
+          "metBy": [
+            "decision-each-failure-is-logged",
+            "task-1-8"
+          ]
+        }
+      ]
+    }
+  ]
+}

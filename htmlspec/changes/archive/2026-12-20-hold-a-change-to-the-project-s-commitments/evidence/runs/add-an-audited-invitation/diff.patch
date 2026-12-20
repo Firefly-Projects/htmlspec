@@ -1,0 +1,78 @@
+diff --git a/htmlspec/changes/add-an-audited-invitation/design.html b/htmlspec/changes/add-an-audited-invitation/design.html
+index a7eaa0c..1b0dc9c 100644
+--- a/htmlspec/changes/add-an-audited-invitation/design.html
++++ b/htmlspec/changes/add-an-audited-invitation/design.html
+@@ -27,6 +27,38 @@
+         <p>Each invitation writes an audit record naming the administrator and the address invited.</p>
+         <p data-field="rationale">An auditor must see who invited whom.</p>
+       </section>
++      <section class="decision" id="decision-the-invitation-is-measured" data-change="added" data-status="accepted">
++        <h3>Each invitation call is measured <span class="hs-id">decision-the-invitation-is-measured</span></h3>
++        <p>The invitation service counts every call of the invitation operation and times it, recording whether the call sent an invitation, was refused, or failed. task-1-7 builds this, and it meets telemetry 0.1.0's req-measure-each-operation.</p>
++        <p data-field="rationale">The invitation is a new service operation, and the telemetry commitment asks for a metric of each new operation's calls and their duration.</p>
++      </section>
++      <section class="decision" id="decision-each-failure-is-logged" data-change="added" data-status="accepted">
++        <h3>Each failure of an invitation is logged <span class="hs-id">decision-each-failure-is-logged</span></h3>
++        <p>When an invitation cannot be sent, or its audit record cannot be written, the service logs a line naming the invitation operation and what failed. A refused caller is not a failure: the metric counts the refusal, and no failure is logged for it. task-1-8 builds this, and it meets telemetry 0.1.0's req-log-each-failure.</p>
++        <p data-field="rationale">A refusal is the operation doing what decision-the-service-checks says, so logging it as a failure would bury the real ones.</p>
++      </section>
++      <section class="decision" id="decision-the-invitation-is-flagged" data-change="added" data-status="accepted">
++        <h3>The invitation ships behind a flag <span class="hs-id">decision-the-invitation-is-flagged</span></h3>
++        <p>The endpoint is behind a flag named invitations, off by default. While the flag is off, POST /invitations answers as it did before this change, not found, and the service is not called, so nothing is sent, audited, or measured. task-1-5 builds this, and it meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++        <p data-field="rationale">An invitation reaches people outside the team, so it has to be possible to turn it on for some workspaces at a time and to turn it off again without a deploy.</p>
++      </section>
++      <section class="decision" id="decision-the-rollback-is-the-flag" data-change="added" data-status="accepted">
++        <h3>The rollback is turning the flag off <span class="hs-id">decision-the-rollback-is-the-flag</span></h3>
++        <p>To roll the invitation back, turn the invitations flag off; the endpoint then answers as it did before this change. An invitation already sent stays sent, and its audit record stays written. task-1-6 tests that turning the flag off restores the earlier behaviour, and it meets rollout 0.1.0's req-plan-the-rollback.</p>
++        <p data-field="rationale">The flag already separates the feature from the earlier behaviour, so the rollback needs no deploy, and an audit record is never removed by one.</p>
++      </section>
++      <section class="decision" id="decision-the-audit-record-is-versioned" data-change="added" data-status="accepted">
++        <h3>The audit record carries its version <span class="hs-id">decision-the-audit-record-is-versioned</span></h3>
++        <p>An audit record is stored with a version as its first field, 1 for the shape this change writes. Its reader checks the version before it reads the rest and refuses a record whose version it does not know. task-1-9 builds this, and it meets persistence 0.1.0's req-version-the-stored-shape.</p>
++        <p data-field="rationale">An auditor reads a record after it was written, and a later release may read a record this one wrote.</p>
++      </section>
++      <section class="decision" id="decision-the-audit-record-is-tested-through-storage" data-change="added" data-status="accepted">
++        <h3>The audit record is tested through storage <span class="hs-id">decision-the-audit-record-is-tested-through-storage</span></h3>
++        <p>A test writes an audit record to storage, reads it back, and compares it with the record written. task-1-10 builds the test, and it meets persistence 0.1.0's req-round-trip-each-persisted-type.</p>
++        <p data-field="rationale">task-1-4 tests what a record names, not that storage keeps it intact.</p>
++      </section>
++      <h2>Not yet decided</h2>
++      <p>The stages of the invitation's rollout, and who widens each stage, are not decided. rollout 0.1.0's req-stage-the-rollout asks this change's design to name both, and this design names neither until the person who owns the change says who may widen a customer-facing rollout.</p>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/add-an-audited-invitation/tasks.html b/htmlspec/changes/add-an-audited-invitation/tasks.html
+index b6bd4b9..39c1747 100644
+--- a/htmlspec/changes/add-an-audited-invitation/tasks.html
++++ b/htmlspec/changes/add-an-audited-invitation/tasks.html
+@@ -30,6 +30,30 @@
+           <h3>Write and test the audit record <span class="hs-id">task-1-4</span></h3>
+           <p data-field="note">Write an audit record for each invitation, in src/invitations/audit.txt, and test that it names the administrator and the address.</p>
+         </li>
++        <li class="task" id="task-1-5" data-change="added" data-state="todo">
++          <h3>Put the invitation endpoint behind a flag that is off by default <span class="hs-id">task-1-5</span></h3>
++          <p data-field="note">Declare the invitations flag, off by default, in src/invitations/flag.txt, and make the endpoint in src/invitations/endpoint.txt answer not found, without calling the service, while the flag is off.</p>
++        </li>
++        <li class="task" id="task-1-6" data-change="added" data-state="todo">
++          <h3>Test that turning the flag off restores the earlier behaviour <span class="hs-id">task-1-6</span></h3>
++          <p data-field="note">In tests/invitations/rollback.txt, test that an administrator's invitation is sent while the flag is on, and that once the flag is turned off POST /invitations answers not found, nothing is sent, and no audit record is written.</p>
++        </li>
++        <li class="task" id="task-1-7" data-change="added" data-state="todo">
++          <h3>Measure each call of the invitation operation <span class="hs-id">task-1-7</span></h3>
++          <p data-field="note">In src/invitations/service.txt, count each call of the invitation operation and time it, with its outcome: sent, refused, or failed. In tests/invitations/telemetry.txt, test that a sent and a refused call each add one to the counter under their outcome and record a duration.</p>
++        </li>
++        <li class="task" id="task-1-8" data-change="added" data-state="todo">
++          <h3>Log each failure of the invitation operation <span class="hs-id">task-1-8</span></h3>
++          <p data-field="note">In src/invitations/service.txt, log a line naming the invitation operation and what failed when the invitation cannot be sent or its audit record cannot be written. In tests/invitations/telemetry.txt, test that a failing sender and a failing audit write each produce that line, and that a refused caller produces none.</p>
++        </li>
++        <li class="task" id="task-1-9" data-change="added" data-state="todo">
++          <h3>Version the audit record <span class="hs-id">task-1-9</span></h3>
++          <p data-field="note">In src/invitations/audit.txt, write version 1 as the audit record's first field, and make the reader check the version before it reads the rest and refuse a version it does not know. In tests/invitations/audit.txt, test that a record with an unknown version is refused.</p>
++        </li>
++        <li class="task" id="task-1-10" data-change="added" data-state="todo">
++          <h3>Test that an audit record survives a round trip <span class="hs-id">task-1-10</span></h3>
++          <p data-field="note">In tests/invitations/audit.txt, write an audit record to storage, read it back, and test that it equals the record written.</p>
++        </li>
+       </ul>
+     </main>
+   </body>

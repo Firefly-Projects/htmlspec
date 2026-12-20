@@ -44,6 +44,8 @@ const SPELLINGS: &[(&[&str], &str, &str)] = &[
     (&["new", "change"], "post", "change"),
     (&["new", "document"], "post", "document"),
     (&["new", "runbook"], "post", "runbook"),
+    (&["new", "commitment"], "post", "commitment"),
+    (&["evaluate"], "post", "evaluation"),
     (&["store", "add"], "post", "registration"),
     (&["run"], "post", "run"),
     (&["migrate", "promote"], "post", "promotion"),

@@ -1606,6 +1606,8 @@ pub(crate) enum Refusal {
     Report,
     /// The view of a change's modified requirements beside the accepted ones.
     View,
+    /// An evaluation of a change against the project's commitments.
+    Evaluation,
 }
 
 impl Refusal {
@@ -1632,6 +1634,10 @@ impl Refusal {
                 "A runbook's specification states what that runbook requires of a run, so no \
                  accepted specification holds its requirements, and there is nothing to show \
                  beside them."
+            }
+            Self::Evaluation => {
+                "A commitment holds a change before its work starts and again before it is \
+                 archived, and a runbook is never archived: its runs record what each one did."
             }
         }
     }
@@ -1726,7 +1732,7 @@ fn select_change<O: Write, E: Write>(streams: &mut Streams<O, E>) -> Result<Path
 /// `htmlspec --store <id> status --change ../runbooks/release` reported on the runbook, because
 /// `project.change` composes the name under `changes/` and a name carrying a traversal walks
 /// straight back out of it.
-fn resolve_change_in(
+pub(crate) fn resolve_change_in(
     store: Option<&str>,
     target: &Path,
     refusal: Refusal,
@@ -1884,6 +1890,7 @@ pub fn archive<O: Write, E: Write>(
     target: Option<&Path>,
     mode: ArchiveMode,
     assume_yes: bool,
+    trusted: Option<&str>,
     streams: &mut Streams<O, E>,
 ) -> Outcome {
     // An interrupted publication is settled before this one is accepted, and in `--check` too: a
@@ -2081,6 +2088,24 @@ pub fn archive<O: Write, E: Write>(
     // The gate is satisfied. What follows is the work the program used to leave undone.
     let findings = findings_for(&project, directory, &projection);
 
+    // The commitments gate: the archive stage's verdict, refused on anything but none required or
+    // eligible (the change `hold-a-change-to-the-project-s-commitments`, its design's decision 16).
+    // A refusal on the contract, so it comes before the mode is consulted: `--check` applies it, and
+    // `--yes` never reaches it, because nothing here asks.
+    //
+    // **A refusal prints archival's other findings first**, in human form, and then refuses. Review
+    // of PR #117 found them only in the payload, so a person read the refusal, settled it, and met
+    // the open tasks and the unsynced contract only on the next run.
+    let commitments = match commitments_gate(&project, directory, trusted, streams) {
+        Ok(commitments) => commitments,
+        Err(refused) => {
+            report_findings(&findings, streams);
+            let _ = streams.failure(&refused.report);
+            emit_archive_payload(streams, &findings, false, None, &refused.commitments);
+            return refused.outcome;
+        }
+    };
+
     if mode == ArchiveMode::Check {
         report_findings(&findings, streams);
         // The summary names the condition a contributor would otherwise have to read the notes
@@ -2107,7 +2132,7 @@ pub fn archive<O: Write, E: Write>(
                 }
             },
         );
-        emit_archive_payload(streams, &findings, false, None);
+        emit_archive_payload(streams, &findings, false, None, &commitments);
         return Outcome::Success;
     }
 
@@ -2140,19 +2165,132 @@ pub fn archive<O: Write, E: Write>(
                         (None, false) => String::new(),
                     }
                 ));
-                emit_archive_payload(streams, &findings, false, None);
+                emit_archive_payload(streams, &findings, false, None, &commitments);
                 return Outcome::Cancelled;
             }
             let _ = streams.failure(
                 "archival found the above and cannot ask, because nothing here can answer. \
                  Pass --yes to archive over these findings, or resolve them",
             );
-            emit_archive_payload(streams, &findings, false, None);
+            emit_archive_payload(streams, &findings, false, None, &commitments);
             return Outcome::OperationalFailure;
         }
     }
 
-    perform(&project, directory, streams, &findings, &staged)
+    perform(
+        &project,
+        directory,
+        streams,
+        &findings,
+        &staged,
+        &commitments,
+    )
+}
+
+/// Why the commitments gate refuses archival: the payload's `commitments`, the exit, and the
+/// refusal a person reads, which the caller prints after archival's other findings.
+struct GateRefusal {
+    /// The payload's `commitments`, null where the change could not be assessed.
+    commitments: serde_json::Value,
+    /// 2 where the verdict could not be determined, and 1 otherwise.
+    outcome: Outcome,
+    /// The refusal, naming the verdict and what settles it.
+    report: String,
+}
+
+/// The archive stage's verdict for the change at `directory`, printed with every finding and each
+/// commitment's outcome, and the payload's `commitments`: `Ok` where it permits archival, and the
+/// refusal where it does not, 2 where the verdict could not be determined and 1 otherwise.
+///
+/// A project holding no commitment, at its trusted base or in its working tree, is none required,
+/// and archives as it did at 1.4.0 with one more line saying so.
+fn commitments_gate<O: Write, E: Write>(
+    project: &ProjectRoot,
+    directory: &Path,
+    trusted: Option<&str>,
+    streams: &mut Streams<O, E>,
+) -> Result<serde_json::Value, GateRefusal> {
+    use crate::commitments::{report, Stage, Verdict};
+    let working = std::env::current_dir().unwrap_or_else(|_| project.path().to_owned());
+    let reader = crate::commitments::read::Reader::new(
+        crate::git::Git::on_this_machine(),
+        project,
+        &working,
+    );
+    let reported = match report::assessed(&reader, directory, trusted, &[Stage::Archive]) {
+        Ok(reported) => reported,
+        Err(fault) => {
+            return Err(GateRefusal {
+                commitments: serde_json::Value::Null,
+                outcome: Outcome::OperationalFailure,
+                report: format!(
+                    "archival cannot assess the change against the project's commitments: {fault}"
+                ),
+            });
+        }
+    };
+    let json = serde_json::json!({
+        "basis": reported.json["basis"],
+        "held": reported.json["held"],
+        "archive": reported.json["stages"]["archive"],
+    });
+    for line in &reported.lines {
+        let _ = streams.report(&format!("  {line}\n"));
+    }
+    let change = directory
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match reported
+        .verdicts
+        .into_iter()
+        .find(|(stage, _)| *stage == Stage::Archive)
+    {
+        Some((_, verdict)) if verdict.permits() => Ok(json),
+        Some((_, Verdict::Unverifiable(_))) => Err(GateRefusal {
+            commitments: json,
+            outcome: Outcome::OperationalFailure,
+            report: format!(
+                "archival does not proceed while the archive evaluation cannot be determined: what \
+                 it is compared with could not be read, as the findings above say. Name the branch \
+                 {change} merges into with --trusted, and give the repository its whole history"
+            ),
+        }),
+        Some((_, verdict)) => {
+            let remedy = match verdict {
+                Verdict::NotEvaluated => format!(
+                    "Evaluate the change as built with `htmlspec evaluate {change} --stage archive`, \
+                     and answer every check"
+                ),
+                Verdict::Stale(_) | Verdict::Untrusted(_) => format!(
+                    "Write the next attempt with `htmlspec evaluate {change} --stage archive \
+                     --again`, say in `since` why, and answer every check against what was built"
+                ),
+                Verdict::Unavailable(_) => String::from(
+                    "Repair the commitment on the trusted base; no change passes while one cannot \
+                     be evaluated against",
+                ),
+                _ => String::from(
+                    "Settle each finding above in the change and its current attempt, or take the \
+                     work back to apply",
+                ),
+            };
+            Err(GateRefusal {
+                commitments: json,
+                outcome: Outcome::DocumentViolation,
+                report: format!(
+                    "archival does not proceed while the archive evaluation is {}, and nothing \
+                     overrides that, --yes included. {remedy}",
+                    verdict.word().replace('-', " ")
+                ),
+            })
+        }
+        None => Err(GateRefusal {
+            commitments: json,
+            outcome: Outcome::OperationalFailure,
+            report: String::from("archival assessed no archive stage, so it cannot proceed"),
+        }),
+    }
 }
 
 /// Settles an interrupted publication, resolving the project from `from`.
@@ -3670,6 +3808,7 @@ pub fn sync<O: Write, E: Write>(
 /// command a contributor just ran is the failure that obligation exists to prevent.
 pub fn status<O: Write, E: Write>(
     change: &str,
+    trusted: Option<&str>,
     store: Option<&str>,
     streams: &mut Streams<O, E>,
 ) -> Outcome {
@@ -3686,7 +3825,7 @@ pub fn status<O: Write, E: Write>(
             return Outcome::OperationalFailure;
         }
     };
-    status_of(&directory, streams)
+    status_of(&directory, trusted, streams)
 }
 
 /// Reports on a resolved change directory, which is everything [`status`] does after resolution.
@@ -3694,7 +3833,11 @@ pub fn status<O: Write, E: Write>(
 /// Split out for the reason [`list_in`] is: resolution reads the working directory or the
 /// registry, and a test of what the report says should not have to stand in a project or register
 /// a store to reach it.
-fn status_of<O: Write, E: Write>(directory: &Path, streams: &mut Streams<O, E>) -> Outcome {
+fn status_of<O: Write, E: Write>(
+    directory: &Path,
+    trusted: Option<&str>,
+    streams: &mut Streams<O, E>,
+) -> Outcome {
     let mut artifacts: Vec<(&str, bool)> = CHANGE_DOCUMENTS
         .iter()
         .map(|(name, _)| (*name, directory.join(name).exists()))
@@ -3714,6 +3857,7 @@ fn status_of<O: Write, E: Write>(directory: &Path, streams: &mut Streams<O, E>) 
         done_differently,
         ..
     } = counted;
+    let commitments = commitments_of(directory, trusted);
 
     if streams.form().is_structured() {
         let payload = serde_json::json!({
@@ -3732,6 +3876,10 @@ fn status_of<O: Write, E: Write>(directory: &Path, streams: &mut Streams<O, E>) 
                 "doneDifferently": done_differently.len(),
                 "doneDifferentlyTasks": done_differently,
             },
+            // Each stage's verdict and each commitment's outcome apart, derived and never stored, or
+            // null where no project holds the change or its documents could not be read as an
+            // evaluation compares them, which the human report says.
+            "commitments": commitments.json,
         });
         if let Ok(json) = serde_json::to_string_pretty(&payload) {
             let _ = streams.payload(&json);
@@ -3758,7 +3906,39 @@ fn status_of<O: Write, E: Write>(directory: &Path, streams: &mut Streams<O, E>) 
             done_differently.join(", ")
         ));
     }
+    for line in &commitments.lines {
+        let _ = streams.report(&format!("  {line}\n"));
+    }
     Outcome::Success
+}
+
+/// A change's commitments as `status` reports them: both stages' verdicts and each commitment's
+/// outcome apart (the change `hold-a-change-to-the-project-s-commitments`, its design's decision
+/// 15).
+///
+/// A change in no project is held to no commitment, and one whose documents cannot be read as an
+/// evaluation compares them cannot be assessed; each says so, and its payload is null. Status exits
+/// 0 whatever the verdicts, as it always has: it reports, and archival is the gate.
+fn commitments_of(directory: &Path, trusted: Option<&str>) -> crate::commitments::report::Reported {
+    use crate::commitments::{report, Stage};
+    let unassessed = |line: String| report::Reported {
+        lines: vec![line],
+        json: serde_json::Value::Null,
+        verdicts: Vec::new(),
+    };
+    let Ok(project) = ProjectRoot::resolve(directory) else {
+        return unassessed(String::from(
+            "commitments: none, because no project holds this change",
+        ));
+    };
+    let working = std::env::current_dir().unwrap_or_else(|_| project.path().to_owned());
+    let reader = crate::commitments::read::Reader::new(
+        crate::git::Git::on_this_machine(),
+        &project,
+        &working,
+    );
+    report::assessed(&reader, directory, trusted, &[Stage::Apply, Stage::Archive])
+        .unwrap_or_else(|fault| unassessed(format!("commitments: cannot be assessed: {fault}")))
 }
 
 /// How much of one change's work is done, counted by the state each task declares.
@@ -4939,7 +5119,7 @@ impl UntakenRename {
 /// summary" would list a field name among identifiers as though the document declared a unit
 /// called `summary`.
 #[derive(Debug, Default)]
-struct ExampleContent {
+pub(crate) struct ExampleContent {
     /// Every identifier a template writes as example content that the document still carries.
     identifiers: Vec<String>,
     /// Whether the document's whole summary is a paragraph a template writes as a placeholder.
@@ -4948,7 +5128,7 @@ struct ExampleContent {
 
 impl ExampleContent {
     /// Whether the specification carries none of it, which is what lets an operation proceed.
-    fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.identifiers.is_empty() && !self.placeholder_summary
     }
 
@@ -4961,7 +5141,7 @@ impl ExampleContent {
     ///
     /// The summary comes last, so a refusal naming both reads as identifiers followed by the one
     /// thing that is not one.
-    fn named(&self) -> Vec<String> {
+    pub(crate) fn named(&self) -> Vec<String> {
         let mut named = self.identifiers.clone();
         if self.placeholder_summary {
             named.push("the masthead summary".to_owned());
@@ -4984,7 +5164,7 @@ impl ExampleContent {
 /// validation; this is where it refuses. The comparison is whole-summary equality, so a
 /// specification whose summary quotes the template's wording inside the author's own statement is
 /// the author's and passes — `htmlspec_assets::is_example_placeholder` states why.
-fn example_content_in(specification: &htmlspec_parse::Projection) -> ExampleContent {
+pub(crate) fn example_content_in(specification: &htmlspec_parse::Projection) -> ExampleContent {
     let identifiers = specification
         .model
         .units()
@@ -5502,6 +5682,7 @@ fn perform<O: Write, E: Write>(
     streams: &mut Streams<O, E>,
     findings: &Findings,
     staged: &StagedReleases,
+    commitments: &serde_json::Value,
 ) -> Outcome {
     let name = directory
         .file_name()
@@ -5776,7 +5957,13 @@ fn perform<O: Write, E: Write>(
             }
         ));
     }
-    emit_archive_payload(streams, findings, true, Some(&target.to_string_lossy()));
+    emit_archive_payload(
+        streams,
+        findings,
+        true,
+        Some(&target.to_string_lossy()),
+        commitments,
+    );
     Outcome::Success
 }
 
@@ -5991,6 +6178,7 @@ fn emit_archive_payload<O: Write, E: Write>(
     findings: &Findings,
     moved: bool,
     target: Option<&str>,
+    commitments: &serde_json::Value,
 ) {
     if !streams.form().is_structured() {
         return;
@@ -6033,6 +6221,8 @@ fn emit_archive_payload<O: Write, E: Write>(
             })
         }),
         "followsCycle": findings.cycle,
+        // The archive stage's assessment, which archival refuses on where it does not permit.
+        "commitments": commitments,
     });
     if let Ok(json) = serde_json::to_string_pretty(&payload) {
         let _ = streams.payload(&json);
@@ -6176,101 +6366,24 @@ fn new_runbook_in<O: Write, E: Write>(
     subject: Option<&str>,
     streams: &mut Streams<O, E>,
 ) -> Outcome {
-    let directory = match project.new_runbook(name) {
-        Ok(directory) => directory,
-        Err(error) => {
-            let _ = streams.failure(&error.to_string());
-            return Outcome::OperationalFailure;
-        }
+    let released = Released {
+        noun: "runbook",
+        place: project.runbooks(),
+        templates: htmlspec_assets::RUNBOOK_TEMPLATES,
+        version: FIRST_RUNBOOK_VERSION,
+        changelog: first_runbook_changelog(),
     };
-    // Refused whole, for the reason `new change` refuses an existing directory: a runbook half
-    // written into a directory that held something is half created and half refused. Asked of the
-    // entry itself rather than of what it points at: `exists` follows a link, so a dangling one read
-    // as nothing there, and the cleanup below once removed the contributor's link.
-    if std::fs::symlink_metadata(&directory).is_ok() {
-        let _ = streams.failure(&format!(
-            "{} already exists; new will not write into an existing runbook directory",
-            directory.display()
-        ));
-        return Outcome::OperationalFailure;
-    }
-
-    let subject = subject.unwrap_or(name);
-
-    // **All four files, or none.** Both documents are rendered and validated before the runbook's
-    // directory exists, against the store they will render with, and a failure after that removes
-    // the directory. PR #80's review found the earlier order, writing each document and then
-    // validating it, left a directory holding one document after the second failed, and that
-    // directory was a runbook nothing could run or create again.
-    let assets = project.assets();
-    let Some(reference) = relative_reference(&directory, &assets) else {
-        let _ = streams.failure(&format!(
-            "cannot express {} relative to {}",
-            assets.display(),
-            directory.display()
-        ));
+    let directory = project.new_runbook(name).map_err(|error| error.to_string());
+    let outcome = new_released_in(
+        project,
+        directory,
+        subject.unwrap_or(name),
+        &released,
+        streams,
+    );
+    let Ok(directory) = outcome else {
         return Outcome::OperationalFailure;
     };
-    if let Err(error) = establish_assets(&assets, streams) {
-        let _ = streams.failure(&error);
-        return Outcome::OperationalFailure;
-    }
-    let mut files: Vec<(PathBuf, String)> = Vec::new();
-    for template in htmlspec_assets::RUNBOOK_TEMPLATES {
-        let path = directory.join(template.file);
-        let document = htmlspec_assets::render_runbook(template, subject, &reference);
-        let report = validate_source(&document, &path, &mut Reach::default(), Strictness::Default);
-        if !report.is_accepted() {
-            let _ = streams.failure(&format!(
-                "the runbook's {} would not validate, so nothing was written:\n{}",
-                template.file,
-                htmlspec_validate::render_human(&report)
-            ));
-            return Outcome::OperationalFailure;
-        }
-        files.push((path, document));
-    }
-    // The pair a carried runbook identifies its release by: runbook-authority's "A runbook carries
-    // an independently checked release version". Without both, `preflight` and `run` refuse it.
-    files.push((
-        directory.join(crate::runbook_release::VERSION_FILE),
-        format!("{FIRST_RUNBOOK_VERSION}\n"),
-    ));
-    files.push((
-        directory.join(crate::runbook_release::CHANGELOG_FILE),
-        first_runbook_changelog(),
-    ));
-
-    // The runbook's own directory is made with `create_dir`, which fails rather than reusing an
-    // entry that appeared since the check above, so a directory removed below is one this run made.
-    if let Err(error) =
-        std::fs::create_dir_all(project.runbooks()).and_then(|()| std::fs::create_dir(&directory))
-    {
-        let _ = streams.failure(&format!(
-            "cannot create {}: {error}. Nothing was written",
-            directory.display()
-        ));
-        return Outcome::OperationalFailure;
-    }
-    let written = files
-        .iter()
-        .try_for_each(|(path, contents)| std::fs::write(path, contents));
-    if let Err(error) = written {
-        let _ = std::fs::remove_dir_all(&directory);
-        let _ = streams.failure(&format!(
-            "cannot write {}: {error}. Nothing was left behind",
-            directory.display()
-        ));
-        return Outcome::OperationalFailure;
-    }
-    for template in htmlspec_assets::RUNBOOK_TEMPLATES {
-        let _ = streams.report(&format!(
-            "{}: created a {}\n",
-            directory.join(template.file).display(),
-            template.kind
-        ));
-    }
-
     let _ = streams.report(&format!(
         "{}: created a runbook at {FIRST_RUNBOOK_VERSION}. Replace its example content, check it \
          with `htmlspec preflight {name}`, and start a run with `htmlspec run {name} --as \
@@ -6278,6 +6391,182 @@ fn new_runbook_in<O: Write, E: Write>(
         directory.display()
     ));
     Outcome::Success
+}
+
+/// One of the two documents a runbook or a commitment is, as its template renders it.
+///
+/// A runbook's and a commitment's templates are two types in `htmlspec-assets`, each
+/// `#[non_exhaustive]`, so [`new_released_in`] reads both through this rather than through a
+/// third shape it would have to build.
+trait ReleasedTemplate {
+    /// The document's file name within the directory.
+    fn file(&self) -> &'static str;
+    /// The kind it declares.
+    fn kind(&self) -> &'static str;
+    /// The document for `subject`, with `assets` the store's reference from the directory.
+    fn render(&self, subject: &str, assets: &str) -> String;
+}
+
+impl ReleasedTemplate for htmlspec_assets::RunbookTemplate {
+    fn file(&self) -> &'static str {
+        self.file
+    }
+    fn kind(&self) -> &'static str {
+        self.kind
+    }
+    fn render(&self, subject: &str, assets: &str) -> String {
+        htmlspec_assets::render_runbook(self, subject, assets)
+    }
+}
+
+impl ReleasedTemplate for htmlspec_assets::CommitmentTemplate {
+    fn file(&self) -> &'static str {
+        self.file
+    }
+    fn kind(&self) -> &'static str {
+        self.kind
+    }
+    fn render(&self, subject: &str, assets: &str) -> String {
+        htmlspec_assets::render_commitment(self, subject, assets)
+    }
+}
+
+/// What a released directory is, for [`new_released_in`]: a runbook's or a commitment's.
+///
+/// Both are a specification and a tasks document beside a `VERSION` and a changelog, because a
+/// release is the pair of canonical documents and a version identifies one such pair.
+struct Released<T: 'static> {
+    /// What the directory is, as each refusal names it.
+    noun: &'static str,
+    /// Where such directories are made: the project's runbooks, or its commitments.
+    place: PathBuf,
+    /// Its two documents, in the order a reader opens them.
+    templates: &'static [T],
+    /// The version it is first released at.
+    version: &'static str,
+    /// Its first changelog.
+    changelog: String,
+}
+
+/// Writes a runbook's or a commitment's four files at `directory`, all of them or none, reports
+/// each document created, and returns the directory; or refuses, saying why, writing nothing.
+///
+/// The change `hold-a-change-to-the-project-s-commitments` took this from `new runbook` for `new
+/// commitment` (review of PR #117: the two were one body copied), and each caller reports what it
+/// made in its own words.
+fn new_released_in<T: ReleasedTemplate, O: Write, E: Write>(
+    project: &ProjectRoot,
+    directory: Result<PathBuf, String>,
+    subject: &str,
+    released: &Released<T>,
+    streams: &mut Streams<O, E>,
+) -> Result<PathBuf, Outcome> {
+    let refuse = |streams: &mut Streams<O, E>, report: &str| {
+        let _ = streams.failure(report);
+        Err(Outcome::OperationalFailure)
+    };
+    let directory = match directory {
+        Ok(directory) => directory,
+        Err(report) => return refuse(streams, &report),
+    };
+    // Refused whole, for the reason `new change` refuses an existing directory: a directory half
+    // written into one that held something is half created and half refused. Asked of the entry
+    // itself rather than of what it points at: `exists` follows a link, so a dangling one read as
+    // nothing there, and the cleanup below once removed the contributor's link.
+    if std::fs::symlink_metadata(&directory).is_ok() {
+        return refuse(
+            streams,
+            &format!(
+                "{} already exists; new will not write into an existing {} directory",
+                directory.display(),
+                released.noun
+            ),
+        );
+    }
+
+    // **All four files, or none.** Both documents are rendered and validated before the directory
+    // exists, against the store they will render with, and a failure after that removes the
+    // directory. PR #80's review found the earlier order, writing each document and then
+    // validating it, left a directory holding one document after the second failed, and that
+    // directory was a runbook nothing could run or create again.
+    let assets = project.assets();
+    let Some(reference) = relative_reference(&directory, &assets) else {
+        return refuse(
+            streams,
+            &format!(
+                "cannot express {} relative to {}",
+                assets.display(),
+                directory.display()
+            ),
+        );
+    };
+    if let Err(error) = establish_assets(&assets, streams) {
+        return refuse(streams, &error);
+    }
+    let mut files: Vec<(PathBuf, String)> = Vec::new();
+    for template in released.templates {
+        let path = directory.join(template.file());
+        let document = template.render(subject, &reference);
+        let report = validate_source(&document, &path, &mut Reach::default(), Strictness::Default);
+        if !report.is_accepted() {
+            return refuse(
+                streams,
+                &format!(
+                    "the {}'s {} would not validate, so nothing was written:\n{}",
+                    released.noun,
+                    template.file(),
+                    htmlspec_validate::render_human(&report)
+                ),
+            );
+        }
+        files.push((path, document));
+    }
+    // The pair a release is identified by: runbook-authority's "A runbook carries an independently
+    // checked release version". Without both, `preflight` and `run` refuse a runbook, and a
+    // commitment is unavailable at the base.
+    files.push((
+        directory.join(crate::runbook_release::VERSION_FILE),
+        format!("{}\n", released.version),
+    ));
+    files.push((
+        directory.join(crate::runbook_release::CHANGELOG_FILE),
+        released.changelog.clone(),
+    ));
+
+    // The directory itself is made with `create_dir`, which fails rather than reusing an entry
+    // that appeared since the check above, so a directory removed below is one this run made.
+    if let Err(error) =
+        std::fs::create_dir_all(&released.place).and_then(|()| std::fs::create_dir(&directory))
+    {
+        return refuse(
+            streams,
+            &format!(
+                "cannot create {}: {error}. Nothing was written",
+                directory.display()
+            ),
+        );
+    }
+    let written = files
+        .iter()
+        .try_for_each(|(path, contents)| std::fs::write(path, contents));
+    if let Err(error) = written {
+        let _ = std::fs::remove_dir_all(&directory);
+        return refuse(
+            streams,
+            &format!(
+                "cannot write {}: {error}. Nothing was left behind",
+                directory.display()
+            ),
+        );
+    }
+    for template in released.templates {
+        let _ = streams.report(&format!(
+            "{}: created a {}\n",
+            directory.join(template.file()).display(),
+            template.kind()
+        ));
+    }
+    Ok(directory)
 }
 
 /// The changelog a new runbook starts with: what a release is, and a heading for the first one.
@@ -6290,6 +6579,85 @@ fn first_runbook_changelog() -> String {
          adding or editing one is not a release.\n\n\
          ## {FIRST_RUNBOOK_VERSION}\n\n\
          The first release of this runbook.\n"
+    )
+}
+
+/// The version a commitment `new commitment` writes is released at, until its first change.
+const FIRST_COMMITMENT_VERSION: &str = "0.1.0";
+
+/// Creates a commitment: its specification, its tasks document, its `VERSION`, and its changelog.
+///
+/// The change `hold-a-change-to-the-project-s-commitments`, its design's decisions 3 and 10. The
+/// project is resolved from the working directory, as [`new_runbook`] resolves it, and the name goes
+/// through [`ProjectRoot::new_commitment`], which holds it to a new runbook's rule.
+pub fn new_commitment<O: Write, E: Write>(
+    name: &str,
+    subject: Option<&str>,
+    streams: &mut Streams<O, E>,
+) -> Outcome {
+    let project = match ProjectRoot::resolve(Path::new(".")) {
+        Ok(project) => project,
+        Err(error) => {
+            let _ = streams.failure(&format!(
+                "{error}. A commitment belongs to a project, because it holds the project's later \
+                 changes and its documents find the asset store they render against there"
+            ));
+            return Outcome::OperationalFailure;
+        }
+    };
+    new_commitment_in(&project, name, subject, streams)
+}
+
+/// Creates a commitment in a named project, for the reason [`new_change_in`] takes its project.
+///
+/// **All four files, or none**, as [`new_runbook_in`] writes a runbook, through the same
+/// [`new_released_in`].
+fn new_commitment_in<O: Write, E: Write>(
+    project: &ProjectRoot,
+    name: &str,
+    subject: Option<&str>,
+    streams: &mut Streams<O, E>,
+) -> Outcome {
+    let released = Released {
+        noun: "commitment",
+        place: project.commitments(),
+        templates: htmlspec_assets::COMMITMENT_TEMPLATES,
+        version: FIRST_COMMITMENT_VERSION,
+        changelog: first_commitment_changelog(),
+    };
+    let directory = project
+        .new_commitment(name)
+        .map_err(|error| error.to_string());
+    let outcome = new_released_in(
+        project,
+        directory,
+        subject.unwrap_or(name),
+        &released,
+        streams,
+    );
+    let Ok(directory) = outcome else {
+        return Outcome::OperationalFailure;
+    };
+    let _ = streams.report(&format!(
+        "{}: created a commitment at {FIRST_COMMITMENT_VERSION}. It holds later changes once it is \
+         merged into the trusted base, the branch changes merge into, and the change that writes it \
+         is not held to it. Replace its example content, and check it with `htmlspec validate {}`.\n",
+        directory.display(),
+        directory.display()
+    ));
+    Outcome::Success
+}
+
+/// The changelog a new commitment starts with: what a release is, and a heading for the first one.
+fn first_commitment_changelog() -> String {
+    format!(
+        "# Changelog\n\n\
+         What this commitment's releases are. A release is the pair of canonical documents, \
+         `specification.html` and `tasks.html`, as they stood when the project archived them, and \
+         a version identifies one such pair. Each evaluation of a change records the version and \
+         the fingerprints of the release it was asked.\n\n\
+         ## {FIRST_COMMITMENT_VERSION}\n\n\
+         The first release of this commitment.\n"
     )
 }
 
@@ -7554,7 +7922,13 @@ mod tests {
     #[test]
     fn the_payload_carries_each_untaken_rename() {
         let (_, out, _) = run(Form::Structured, |streams| {
-            emit_archive_payload(streams, &renamed_findings(), false, None);
+            emit_archive_payload(
+                streams,
+                &renamed_findings(),
+                false,
+                None,
+                &serde_json::Value::Null,
+            );
             Outcome::Success
         });
         let payload: serde_json::Value = serde_json::from_str(&out).expect("it parses");
@@ -7657,7 +8031,7 @@ mod tests {
         let findings = findings_for(&project, &directory, &projection);
 
         let (_, out, _) = run(Form::Structured, |streams| {
-            emit_archive_payload(streams, &findings, false, None);
+            emit_archive_payload(streams, &findings, false, None, &serde_json::Value::Null);
             Outcome::Success
         });
         let payload: serde_json::Value = serde_json::from_str(&out).expect("it parses");
@@ -7734,14 +8108,26 @@ mod tests {
     #[test]
     fn the_payload_states_whether_the_change_needs_syncing() {
         let (_, unsynced, _) = run(Form::Structured, |streams| {
-            emit_archive_payload(streams, &unsynced_findings(), false, None);
+            emit_archive_payload(
+                streams,
+                &unsynced_findings(),
+                false,
+                None,
+                &serde_json::Value::Null,
+            );
             Outcome::Success
         });
         let payload: serde_json::Value = serde_json::from_str(&unsynced).expect("it parses");
         assert_eq!(payload["needsSync"], true, "{payload}");
 
         let (_, synced, _) = run(Form::Structured, |streams| {
-            emit_archive_payload(streams, &with_findings(), false, None);
+            emit_archive_payload(
+                streams,
+                &with_findings(),
+                false,
+                None,
+                &serde_json::Value::Null,
+            );
             Outcome::Success
         });
         let payload: serde_json::Value = serde_json::from_str(&synced).expect("it parses");
@@ -7924,7 +8310,9 @@ mod tests {
             list_in(&project, false, false, streams)
         });
         let listed: serde_json::Value = serde_json::from_str(&listed).expect("the listing parses");
-        let (_, reported, _) = run(Form::Structured, |streams| status_of(&directory, streams));
+        let (_, reported, _) = run(Form::Structured, |streams| {
+            status_of(&directory, None, streams)
+        });
         let reported: serde_json::Value =
             serde_json::from_str(&reported).expect("the report parses");
 
@@ -8372,7 +8760,9 @@ mod tests {
         let scratch = Scratch::new("status-deviation");
         let (_, directory) = change_with_accounts(&scratch, MEASURED);
 
-        let (outcome, out, _) = run(Form::Structured, |streams| status_of(&directory, streams));
+        let (outcome, out, _) = run(Form::Structured, |streams| {
+            status_of(&directory, None, streams)
+        });
         assert_eq!(outcome, Outcome::Success);
         let payload: serde_json::Value = serde_json::from_str(&out).expect("the payload parses");
         assert_eq!(
@@ -8387,9 +8777,11 @@ mod tests {
             "{payload}"
         );
 
-        let (_, human, _) = run(Form::Human, |streams| status_of(&directory, streams));
+        let (_, human, _) = run(Form::Human, |streams| status_of(&directory, None, streams));
         assert!(
-            human.ends_with("  3 of 4 task(s) done or dropped\n  1 done differently: task-1\n"),
+            human.contains(
+                "  3 of 4 task(s) done or dropped\n  1 done differently: task-1\n  commitments:"
+            ),
             "{human:?}"
         );
     }
@@ -8400,7 +8792,9 @@ mod tests {
         let scratch = Scratch::new("status-as-written");
         let (_, directory) = change_with_tasks(&scratch, &[Some("done"), Some("todo")]);
 
-        let (_, out, _) = run(Form::Structured, |streams| status_of(&directory, streams));
+        let (_, out, _) = run(Form::Structured, |streams| {
+            status_of(&directory, None, streams)
+        });
         let payload: serde_json::Value = serde_json::from_str(&out).expect("the payload parses");
         assert_eq!(payload["tasks"]["doneDifferently"], 0, "{payload}");
         assert_eq!(
@@ -8409,9 +8803,9 @@ mod tests {
             "{payload}"
         );
 
-        let (_, human, _) = run(Form::Human, |streams| status_of(&directory, streams));
+        let (_, human, _) = run(Form::Human, |streams| status_of(&directory, None, streams));
         assert!(
-            human.ends_with("  1 of 2 task(s) done or dropped\n"),
+            human.contains("  1 of 2 task(s) done or dropped\n  commitments:"),
             "a report with nothing done differently changed: {human:?}"
         );
     }
@@ -10571,6 +10965,82 @@ mod tests {
                     "the {} kind does not validate under {strictness:?}:\n{}",
                     template.kind,
                     htmlspec_validate::render_human(&report)
+                );
+            }
+        }
+    }
+
+    /// Both of a commitment's templates render into documents that validate where `new
+    /// commitment` puts them, against the store beside them, and report nothing but the
+    /// template's example content (the change `hold-a-change-to-the-project-s-commitments`, its
+    /// task 4.2). Every unit is unchanged, every task todo, and every check not-run, as its design's
+    /// decision 3 gives a commitment.
+    #[test]
+    fn the_commitment_templates_validate_with_only_their_example_content_reported() {
+        let scratch = Scratch::new("commitment-templates");
+        let project = ProjectRoot::establish(&scratch.0).expect("established");
+        let (outcome, out, err) = run(Form::Human, |s| {
+            establish_assets(&project.assets(), s)
+                .map(|()| Outcome::Success)
+                .unwrap_or(Outcome::OperationalFailure)
+        });
+        assert_eq!(outcome, Outcome::Success, "{out}{err}");
+        let directory = project.commitment("security");
+        let reference = relative_reference(&directory, &project.assets()).expect("a reference");
+
+        assert_eq!(htmlspec_assets::COMMITMENT_TEMPLATES.len(), 2);
+        for template in htmlspec_assets::COMMITMENT_TEMPLATES {
+            let path = directory.join(template.file);
+            let source = htmlspec_assets::render_commitment(template, "Security", &reference);
+            let projected =
+                htmlspec_parse::project(&htmlspec_parse::parse_document(&source).document);
+            assert_eq!(projected.model.kind.as_deref(), Some(template.kind));
+            let report =
+                validate_source(&source, &path, &mut Reach::default(), Strictness::Default);
+            assert!(
+                report.is_accepted(),
+                "the commitment's {} does not validate:\n{}",
+                template.file,
+                htmlspec_validate::render_human(&report)
+            );
+            let others: Vec<String> = report
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.rule.to_string() != "review/example-content")
+                .map(|diagnostic| format!("{}: {}", diagnostic.rule, diagnostic.message))
+                .collect();
+            assert!(
+                others.is_empty(),
+                "the commitment's {} reports more than its example content:\n{}",
+                template.file,
+                others.join("\n")
+            );
+            assert!(
+                !report.diagnostics.is_empty(),
+                "the commitment's {} reports no example content, so a commitment left as the \
+                 template wrote it would read as written",
+                template.file
+            );
+            for unit in projected.model.units() {
+                assert_eq!(
+                    unit.change, "unchanged",
+                    "{:?} in {}",
+                    unit.id, template.file
+                );
+            }
+            for task in &projected.model.tasks {
+                assert_eq!(task.state.as_deref(), Some("todo"), "{:?}", task.id);
+            }
+            for check in &projected.model.verifications {
+                assert_eq!(check.outcome.as_deref(), Some("not-run"), "{:?}", check.id);
+                assert!(!check.references.is_empty(), "{:?} names nothing", check.id);
+            }
+            if template.kind == "specification" {
+                assert_eq!(projected.model.verifications.len(), 1, "one example check");
+                assert_eq!(
+                    projected.model.requirements.len(),
+                    1,
+                    "one example requirement"
                 );
             }
         }

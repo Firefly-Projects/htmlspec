@@ -2,7 +2,7 @@
 description: Work a run of an html-spec runbook — preflight, start its record or resume the open one, take one step at a time and settle each in the record, stop for a person's go before anything that writes outside the working copy, and record each outcome with its method. Use when a run is due or under way.
 allowed-tools: Bash(htmlspec:*), Read, Write, Edit, Glob, Grep
 argument-hint: [the runbook to run, and its record, or nothing to infer them]
-generatedBy: htmlspec 1.4.0
+generatedBy: htmlspec 1.5.0
 ---
 
 Work a run of an html-spec runbook, one step at a time.

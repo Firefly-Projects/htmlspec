@@ -84,6 +84,26 @@ fn the_scanned_placeholder_is_the_projected_summary_of_a_new_document() {
     }
 }
 
+/// A commitment's templates agree with the projection too, so a commitment whose summary is still
+/// the template's is reported, and is unavailable at the trusted base (the change
+/// `hold-a-change-to-the-project-s-commitments`, its task 4.2).
+#[test]
+fn a_commitments_scanned_placeholders_are_its_projected_summaries() {
+    for template in htmlspec_assets::COMMITMENT_TEMPLATES {
+        let rendered = htmlspec_assets::render_commitment(template, "A commitment", "../../assets");
+        let outcome = parse_document(&rendered);
+        assert!(outcome.is_recovery_free(), "{}", template.file);
+        let summary = project(&outcome.document).model.summary;
+        assert_eq!(summary.len(), 1, "{}", template.file);
+        assert!(
+            htmlspec_assets::example_placeholders().contains(&summary[0]),
+            "the commitment's {} projects a summary the scan does not hold: {:?}",
+            template.file,
+            summary[0]
+        );
+    }
+}
+
 /// An inline element in a masthead paragraph projects the same text the scan reads.
 ///
 /// The scan drops tags and keeps the characters between them; the projection walks text nodes.

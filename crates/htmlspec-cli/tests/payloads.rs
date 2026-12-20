@@ -208,6 +208,156 @@ const LISTED_WITH_SYNC: &str = "<p>The names SHALL be validate, archive, init, a
 const DELETED: &str = "<p>A name SHALL NOT change between two releases of one major version.</p>";
 const ADDED: &str = "<p>Every operation MUST print its outcome as a payload when asked.</p>";
 
+/// Runs the machine's `git` in `directory`, configured as a test states it.
+fn git(directory: &Path, arguments: &[&str]) {
+    let output = Command::new("git")
+        .current_dir(directory)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "A Test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+        .env("GIT_COMMITTER_NAME", "A Test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+        .args(arguments)
+        .output()
+        .expect("this test needs a `git` executable on the search path");
+    assert!(
+        output.status.success(),
+        "git {arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// A repository holding the fixtures' `security` commitment on `main`, and a change on a branch,
+/// evaluated at both stages through `evaluate`, its attempts answered as an agent would, so its
+/// payloads carry a finding, an outcome, and every field of a check.
+fn a_change_evaluated_against_a_commitment(runs: &mut Runs) -> Scratch {
+    let scratch = project(runs, "commitments");
+    git(&scratch.0, &["init", "-q", "-b", "main"]);
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/commitments");
+    let security = fixtures.join("htmlspec/commitments/security");
+    let into = scratch.path("htmlspec/commitments/security");
+    std::fs::create_dir_all(&into).expect("the commitment's directory");
+    for entry in std::fs::read_dir(&security).expect("the fixture") {
+        let path = entry.expect("an entry").path();
+        std::fs::copy(&path, into.join(path.file_name().expect("a name"))).expect("copied");
+    }
+    git(&scratch.0, &["add", "-A"]);
+    git(&scratch.0, &["commit", "-q", "-m", "a commitment"]);
+    git(&scratch.0, &["checkout", "-q", "-b", "a-change"]);
+    runs.ok(&scratch.0, &["new", "change", "a-change"]);
+
+    let written = runs.payload(
+        &scratch.0,
+        &[
+            "evaluate",
+            "a-change",
+            "--stage",
+            "apply",
+            "--trusted",
+            "main",
+        ],
+    );
+    assert_eq!(written["written"], true, "{written:#}");
+    let answer = |stage: &str| {
+        let path = scratch.path(&format!(
+            "htmlspec/changes/a-change/evaluations/{stage}/1.json"
+        ));
+        let mut attempt: Value =
+            serde_json::from_slice(&std::fs::read(&path).expect("the attempt")).expect("JSON");
+        let security = &mut attempt["commitments"][0];
+        security["applies"] = serde_json::json!(true);
+        security["checks"][0]["answer"] = serde_json::json!("yes");
+        security["checks"][0]["account"] = serde_json::json!("Named.");
+        security["checks"][0]["metBy"] = serde_json::json!(["task-example"]);
+        security["checks"][1]["answer"] = serde_json::json!("no");
+        security["checks"][1]["account"] = serde_json::json!("Not enforced.");
+        for check in [2, 3] {
+            security["checks"][check]["answer"] = serde_json::json!("not-applicable");
+            security["checks"][check]["account"] = serde_json::json!("It does not arise.");
+        }
+        std::fs::write(&path, serde_json::to_string_pretty(&attempt).expect("JSON"))
+            .expect("written");
+    };
+    answer("apply");
+    let status = runs.payload(
+        &scratch.0,
+        &["status", "--change", "a-change", "--trusted", "main"],
+    );
+    assert_eq!(
+        status["commitments"]["stages"]["apply"]["verdict"], "unmet",
+        "{status:#}"
+    );
+
+    // The change as built: its specification, and the project's version raised past the last.
+    specification(
+        runs,
+        &scratch,
+        "htmlspec/changes/a-change/specification.html",
+        &requirement(
+            "req-evaluated",
+            Some("added"),
+            "The change is evaluated",
+            &format!(
+                "<p>The program SHALL hold the change to its commitments.</p>{}",
+                scenario(
+                    "scenario-evaluated",
+                    Some("added"),
+                    "It is evaluated",
+                    "",
+                    "it is archived",
+                    "its archive evaluation is read"
+                )
+            ),
+        ),
+    );
+    let declaration = scratch.path("spec.nix");
+    let text = std::fs::read_to_string(&declaration).expect("the declaration");
+    std::fs::write(&declaration, text.replace("0.0.0", "0.1.0")).expect("written");
+    runs.payload(
+        &scratch.0,
+        &[
+            "evaluate",
+            "a-change",
+            "--stage",
+            "archive",
+            "--trusted",
+            "main",
+        ],
+    );
+    answer("archive");
+    let checked = runs.payload(
+        &scratch.0,
+        &["evaluate", "--check", "a-change", "--trusted", "main"],
+    );
+    assert_eq!(
+        checked["changes"][0]["archive"]["verdict"], "unmet",
+        "{checked:#}"
+    );
+    let refused = runs.payload(
+        &scratch.0,
+        &["archive", "a-change", "--check", "--trusted", "main"],
+    );
+    assert_eq!(
+        refused["commitments"]["archive"]["verdict"], "unmet",
+        "{refused:#}"
+    );
+
+    // Committed, the change is as a base naming its own branch holds it, so a check naming no
+    // change leaves it unchecked and names it.
+    git(&scratch.0, &["add", "-A"]);
+    git(&scratch.0, &["commit", "-q", "-m", "the change, evaluated"]);
+    let unchecked = runs.payload(
+        &scratch.0,
+        &["evaluate", "--check", "--trusted", "a-change"],
+    );
+    assert_eq!(
+        unchecked["skipped"][0]["change"], "a-change",
+        "{unchecked:#}"
+    );
+    scratch
+}
+
 /// The accepted specification and the change's, built to write every variant of the view and
 /// every set the comparison reports.
 ///
@@ -754,6 +904,9 @@ fn every_field_a_payload_schema_declares_is_produced() {
         ],
     );
 
+    // A change evaluated against a commitment: an attempt written, then the archive stage checked.
+    a_change_evaluated_against_a_commitment(&mut runs);
+
     let uncovered = runs.coverage.uncovered();
     assert!(
         uncovered.is_empty(),
@@ -781,7 +934,8 @@ fn an_added_property_passes_the_published_schema_and_fails_the_suites_reading() 
             "openTasks": ["task-1-1"],
             "doneDifferently": 0,
             "doneDifferentlyTasks": []
-        }
+        },
+        "commitments": null
     });
     let published = jsonschema::draft7::new(&schema).expect("the schema compiles");
     let oracle = jsonschema::draft7::new(&support::oracle(&schema)).expect("the oracle compiles");

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://html-spec.dev/schema/payload/1/archive.schema.json",
   "title": "htmlspec archive --json",
-  "description": "The payload `htmlspec archive --json` (`patch archive`) writes, with --check and without: whether the change moved, and every finding archival asks about. A later 1.x release can add a property to any object in this payload, and only a major release removes, renames, or retypes one, so a consumer ignores a property it does not know.",
+  "description": "The payload `htmlspec archive --json` (`patch archive`) writes, with --check and without: whether the change moved, every finding archival asks about, and the archive stage's assessment against the project's commitments, which it refuses on. A later 1.x release can add a property to any object in this payload, and only a major release removes, renames, or retypes one, so a consumer ignores a property it does not know.",
   "type": "object",
   "required": [
     "moved",
@@ -15,7 +15,8 @@
     "needsSync",
     "outOfOrder",
     "unresolvedPredecessor",
-    "followsCycle"
+    "followsCycle",
+    "commitments"
   ],
   "properties": {
     "moved": {
@@ -94,6 +95,36 @@
       "items": {
         "type": "string"
       }
+    },
+    "commitments": {
+      "description": "Where the commitments were read from, each one held, and the archive stage's assessment, which archival refuses on unless it permits. Null where the change's documents could not be read as an evaluation compares them.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "basis",
+            "held",
+            "archive"
+          ],
+          "properties": {
+            "basis": {
+              "$ref": "#/definitions/basis"
+            },
+            "held": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/heldCommitment"
+              }
+            },
+            "archive": {
+              "$ref": "#/definitions/stageAssessment"
+            }
+          }
+        }
+      ]
     }
   },
   "definitions": {
@@ -147,6 +178,294 @@
           }
         },
         "scenariosNotKept": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "basis": {
+      "description": "Where the commitments in force were read from: the trusted base, nowhere where no trusted revision could be read and none was named and the working tree holds no commitment, or a trusted base that could not be read, with why.",
+      "type": "object",
+      "required": [
+        "kind",
+        "named",
+        "revision",
+        "why"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "trusted",
+            "none-anywhere",
+            "unreadable"
+          ]
+        },
+        "named": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "heldCommitment": {
+      "description": "A commitment the trusted base holds, or one whose working-tree copy differs from the base's, which is reported and never decides a verdict.",
+      "type": "object",
+      "required": [
+        "name",
+        "held",
+        "version",
+        "available",
+        "unavailable",
+        "differsInWorkingTree"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "unavailable": {
+          "description": "Why the commitment cannot be evaluated against, where it cannot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "differsInWorkingTree": {
+          "type": "boolean"
+        }
+      }
+    },
+    "stageAssessment": {
+      "description": "One stage's verdict, derived and never stored, and each commitment's outcome apart from it. met and notApplicable are counted where the verdict is eligible, and null otherwise.",
+      "type": "object",
+      "required": [
+        "verdict",
+        "permits",
+        "met",
+        "notApplicable",
+        "attempt",
+        "attempts",
+        "findings",
+        "outcomes"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "unverifiable",
+            "none-required",
+            "unavailable",
+            "not-evaluated",
+            "malformed",
+            "untrusted",
+            "stale",
+            "incomplete",
+            "unmet",
+            "eligible"
+          ]
+        },
+        "permits": {
+          "type": "boolean"
+        },
+        "met": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "notApplicable": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "attempt": {
+          "description": "The current attempt's number, or null where the stage has none, or its files are not a history.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "attempts": {
+          "description": "How many attempts the stage holds, or null where its files are not a history.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/finding"
+          }
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/outcome"
+          }
+        }
+      }
+    },
+    "finding": {
+      "description": "One finding: of the rule that decided the verdict, or, where later is true, of a rule after it that could still be read.",
+      "type": "object",
+      "required": [
+        "rule",
+        "text",
+        "later"
+      ],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "enum": [
+            "unverifiable",
+            "unavailable",
+            "malformed",
+            "untrusted",
+            "stale",
+            "incomplete",
+            "unmet"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "later": {
+          "type": "boolean"
+        }
+      }
+    },
+    "outcome": {
+      "description": "One commitment's outcome at one stage, or null where the verdict leaves none derived. was is what a stale commitment's answers give. reason is why one judged not applicable is, or, where the current attempt says, why one judged to apply does; null otherwise.",
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "outcome",
+        "was",
+        "reason",
+        "checks"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "not-evaluated",
+            "not-applicable",
+            "incomplete",
+            "unmet",
+            "met",
+            "stale",
+            null
+          ]
+        },
+        "was": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "not-applicable",
+            "incomplete",
+            "unmet",
+            "met",
+            null
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/check"
+          }
+        }
+      }
+    },
+    "check": {
+      "description": "One check the current attempt copied, with the agent's answer and account.",
+      "type": "object",
+      "required": [
+        "id",
+        "question",
+        "answer",
+        "account",
+        "metBy"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "answer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "yes",
+            "no",
+            "not-applicable",
+            null
+          ]
+        },
+        "account": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metBy": {
           "type": "array",
           "items": {
             "type": "string"

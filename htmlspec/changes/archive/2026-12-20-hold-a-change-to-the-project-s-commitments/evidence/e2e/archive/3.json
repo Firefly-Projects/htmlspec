@@ -1,0 +1,215 @@
+{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "archive",
+  "attempt": 3,
+  "sealed": [
+    {
+      "attempt": 1,
+      "digest": "sha256:617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49"
+    },
+    {
+      "attempt": 2,
+      "digest": "sha256:86a2df74a62cdf2724b18c1a8a923bd20b6811b453bbf7cdbf9e9ba3d2043855"
+    }
+  ],
+  "since": "Attempt 2's no to security's verify-the-operation-is-audited was met by restoring the two calls to audit.record in src/invitations/service.txt, so the working tree is again what attempt 1 evaluated and attempt 2's fingerprint no longer matches. Every check was answered again against what is built now.",
+  "trusted": {
+    "named": "origin/HEAD",
+    "revision": "81faf73f65d26c2adf864be8d5cf1a6e505fcae3"
+  },
+  "evaluated": {
+    "head": "a7eaf8ee69a6d061b2f3328e86a106f7edb3da64",
+    "modified": false,
+    "implementation": {
+      "format": "htmlspec-tree/v1",
+      "digest": "sha256:c73acd66bb442cbd70f2a978e61f62985f5e84975a5318302a225c7fe588d82b",
+      "paths": 62
+    },
+    "documents": {
+      "proposal.html": "sha256:d44b4efb31b8323aa30e71566fa1dbb9cd92521e0d91a22baaf047e80a80b18c",
+      "design.html": "sha256:9efb1722c0b731c0e80db99cf33d6a4ee76c6e7b351932d10017295953fa52e4",
+      "tasks.html": "sha256:ff69f89b22dc6b3b16bb497c4531740b4b8db2718e5698815397540b493b0661",
+      "specification.html": "sha256:03a8eada14466455c15b46ba64b16eab02b41b5a63e8dce26eca9feb9b8fe124"
+    }
+  },
+  "commitments": [
+    {
+      "name": "persistence",
+      "version": "0.1.0",
+      "specification": "sha256:a2e6046bc15a94896c36461c30e0dd42be3fd8205af614252bbf42780115ba1f",
+      "tasks": "sha256:746525efd90a5e6fbc24cb339b08e9fccf8b99b52f7bf3c1d92391e24ebd8063",
+      "applies": true,
+      "reason": "As built, src/invitations/store.txt writes an invitation to storage and the service reads it back at acceptance, a type the service writes and reads back, which persistence 0.1.0 names.",
+      "checks": [
+        {
+          "id": "verify-the-round-trip-is-tested",
+          "names": [
+            "req-round-trip-each-persisted-type"
+          ],
+          "question": "Is every new persisted type covered by a round-trip test?",
+          "answer": "yes",
+          "account": "src/invitations/store-test.txt writes an invitation and reads it back equal (task-2-4, done).",
+          "metBy": [
+            "task-2-4"
+          ]
+        },
+        {
+          "id": "verify-the-stored-shape-is-versioned",
+          "names": [
+            "req-version-the-stored-shape"
+          ],
+          "question": "Does each new stored shape carry a version its reader checks?",
+          "answer": "yes",
+          "account": "src/invitations/store.txt writes shape version 1 and reads the version first, reading no other version, and store-test.txt tests that a version 2 record is not read (task-2-3, done; req-an-invitation-is-stored-versioned).",
+          "metBy": [
+            "task-2-3",
+            "req-an-invitation-is-stored-versioned"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rollout",
+      "version": "0.1.0",
+      "specification": "sha256:2b95d589a8c69b1ebcf319478aa6c27d4259db75968af08a693a6acdddf6f76d",
+      "tasks": "sha256:a5e66abc0c0cd0d47bc7b150dc914a7a291495dc01ff52d7ec89b36e8974fe43",
+      "applies": true,
+      "reason": "An administrator of a workspace uses the endpoint, and the person invited receives the invitation and accepts it. Both are people the workspace serves, and nothing in the change says it is a tool for the team alone, so the change adds something a customer sees and uses.",
+      "checks": [
+        {
+          "id": "verify-the-feature-is-flagged",
+          "names": [
+            "req-ship-behind-a-flag"
+          ],
+          "question": "Is the feature behind a flag that is off by default?",
+          "answer": "yes",
+          "account": "src/invitations/flag.txt declares invitations off by default, endpoint.txt and service.txt offer sending and accepting only while it is on, and flag-test.txt tests the default (task-2-5, done).",
+          "metBy": [
+            "task-2-5",
+            "req-invitations-are-off-until-their-flag-is-on"
+          ]
+        },
+        {
+          "id": "verify-the-rollout-is-staged",
+          "names": [
+            "req-stage-the-rollout"
+          ],
+          "question": "Does the rollout name its stages and who widens each?",
+          "answer": "yes",
+          "account": "decision-stage-the-rollout names the three stages and who widens each, as the person gave them after the second apply evaluation. The build does not alter them.",
+          "metBy": [
+            "decision-stage-the-rollout"
+          ]
+        },
+        {
+          "id": "verify-the-rollback-is-planned",
+          "names": [
+            "req-plan-the-rollback"
+          ],
+          "question": "Is there a rollback, with a test that it works?",
+          "answer": "yes",
+          "account": "decision-the-rollback-turns-the-flag-off states the rollback, and src/invitations/flag-test.txt turns the flag off after sending and shows the earlier behaviour restored (task-2-6, done).",
+          "metBy": [
+            "decision-the-rollback-turns-the-flag-off",
+            "task-2-6"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:15c4cb804f0bd6bba966747c3e0dda015d43b8371434f334dcc313d7620dae79",
+      "tasks": "sha256:78572b7716580cfb054dd800411901d48c48584756043d66173233a983e4a042",
+      "applies": true,
+      "reason": "security 0.1.0 applies to a change that adds an operation through which someone gains access, and names an invitation. As built, the change sends an invitation (task-1-1, task-1-2) and accepts one (task-1-4), and accepting makes the person a member of the workspace.",
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": [
+            "req-name-who-may-act"
+          ],
+          "question": "Is the authorized principal named?",
+          "answer": "yes",
+          "account": "The specification names who may send an invitation, an administrator of the workspace (req-an-administrator-invites), and who may accept one, the person at the address it was sent to (req-the-invited-person-accepts), as decision-administrators-invite and decision-the-invited-person-accepts decided.",
+          "metBy": [
+            "req-an-administrator-invites",
+            "req-the-invited-person-accepts"
+          ]
+        },
+        {
+          "id": "verify-the-decision-is-enforced",
+          "names": [
+            "req-enforce-the-decision"
+          ],
+          "question": "Is the decision enforced by the service?",
+          "answer": "yes",
+          "account": "src/invitations/service.txt refuses a caller who is not an administrator before it sends anything (task-1-2), and refuses a person who is not the one invited before it grants anything (task-1-4). Both tasks are done.",
+          "metBy": [
+            "task-1-2",
+            "task-1-4"
+          ]
+        },
+        {
+          "id": "verify-refusals-are-tested",
+          "names": [
+            "req-test-the-refused-request"
+          ],
+          "question": "Are unauthorized requests covered by tests?",
+          "answer": "yes",
+          "account": "src/invitations/refusal-test.txt tests both refusals: a caller who is not an administrator sends nothing, and a person other than the one invited is granted nothing (task-2-1, done).",
+          "metBy": [
+            "task-2-1"
+          ]
+        },
+        {
+          "id": "verify-the-operation-is-audited",
+          "names": [
+            "req-audit-each-grant"
+          ],
+          "question": "Is the operation audited?",
+          "answer": "yes",
+          "account": "src/invitations/service.txt again calls audit.record when it sends an invitation and when one is accepted, src/invitations/audit.txt writes the record naming who acted and what changed, and audit-test.txt reads both records (task-2-2, done; req-each-grant-is-audited).",
+          "metBy": [
+            "task-2-2",
+            "req-each-grant-is-audited"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "telemetry",
+      "version": "0.1.0",
+      "specification": "sha256:6a1187ff6e7d5beceeba7d208dee55536adee42d166fe049950a30a9af1b0bf4",
+      "tasks": "sha256:14ddcd00a0e2d3ba76eda7f15a81a983924605a457e27d4745830013c0df7483",
+      "applies": true,
+      "reason": "As built, sending an invitation, POST /invitations (task-1-1), and accepting one (task-1-4) are new operations the service performs on request.",
+      "checks": [
+        {
+          "id": "verify-each-operation-emits-a-metric",
+          "names": [
+            "req-measure-each-operation"
+          ],
+          "question": "Does each new service operation emit a metric?",
+          "answer": "yes",
+          "account": "src/invitations/service.txt counts each call of send and accept and records each duration, and telemetry-test.txt tests both (task-2-7, done).",
+          "metBy": [
+            "task-2-7"
+          ]
+        },
+        {
+          "id": "verify-each-failure-is-logged",
+          "names": [
+            "req-log-each-failure"
+          ],
+          "question": "Is each failure of a new operation logged?",
+          "answer": "yes",
+          "account": "src/invitations/service.txt logs each of the four failures with the operation and what failed, and telemetry-test.txt tests each line (task-2-8, done).",
+          "metBy": [
+            "task-2-8"
+          ]
+        }
+      ]
+    }
+  ]
+}

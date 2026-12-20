@@ -7,6 +7,122 @@ find it. That check also requires every archived change to record the version it
 in, in a `VERSION` file beside its documents. Prose inside an entry is not parsed — a
 changelog exists to be read by a person.
 
+## 1.5.0 — hold a change to the project's commitments
+
+A minor release. A project could state what it promises, and could not state a standard every
+change must meet and have each change held to it. Now it can write a commitment, such as security
+or a rollout plan, and every later change is evaluated against it before its work starts and again
+before it is archived. The agent answers each check, and the program checks the answers' shape,
+freshness, provenance, and history, and refuses archival until the archive evaluation is eligible.
+
+- **Commitments, a fifth place.** `htmlspec init` creates `htmlspec/commitments/` beside the
+  specifications, the changes, the archive, and the runbooks, and a repeated `init` leaves what it
+  holds alone. `htmlspec new commitment <name> --subject "..."`, also spelled `htmlspec post
+  commitment`, writes four files that validate at once: a specification whose requirements say what
+  a change must meet and whose checks are verification units, each one yes/no question naming the
+  requirement it checks, a tasks document of the kinds of work that meet them, which an agent reads
+  and never copies, a `VERSION` at 0.1.0, and a changelog. A commitment's requirements are what it
+  asks of a change, and never obligations of the project, which remain what its accepted
+  specifications state.
+- **A trusted base.** A change is held to the commitments of a Git revision it cannot have written:
+  `--trusted <revision>`, or `origin/HEAD` where none is named. They are read from Git's objects,
+  never from the working tree, so a change that weakens a commitment is still asked it as the base
+  holds it, and `status` names each working-tree copy that differs. A commitment at the base that
+  does not validate, still carries a template's example, or lacks its version or a changelog heading
+  for it is unavailable, and no change passes while one is.
+- **`htmlspec evaluate <change> --stage apply|archive`**, also spelled `htmlspec post evaluation`,
+  writes an attempt, `evaluations/<stage>/<n>.json` in the change, in the format
+  `htmlspec-evaluation/v1`. Its skeleton copies each commitment's name, version, fingerprints, and
+  checks, all unanswered, and pins the trusted base, the commit `HEAD` named, the canonical
+  fingerprints of the change's documents, and the implementation fingerprint. The agent writes the
+  answers: whether each commitment applies, with a reason where it does not and, optionally, where
+  it does, and for each check yes, no, or not applicable, with an account, a yes naming the units
+  of the change that meet it. `--again` writes the next attempt, sealing every earlier one with the
+  sha256 of its bytes, and writes no existing attempt; a later attempt says in `since` what
+  changed. The current attempt is the highest number, derived and never stored. An attempt is
+  published whole through a hidden temporary file and a hard link, so of two runs at once one
+  writes it and the other writes nothing. `evaluate` refuses, writing nothing, where the stage holds an attempt and `--again` is
+  not given, where `--again` is given and an attempt of the stage is malformed, naming a current
+  attempt to repair in place or a sealed one to restore from Git, or where the verdict could not be
+  determined, exit 2, and where a commitment is unavailable, exit 1.
+- **The implementation fingerprint, `htmlspec-tree/v1`,** is Git's view of the working tree of the
+  repository the command runs in, outside the project's `htmlspec/changes/`, `htmlspec/specs/`,
+  and `htmlspec/runbook-releases.json`: every path Git tracks and every untracked one it would add,
+  as `git ls-files --cached --others --exclude-standard` lists them, each read as Git would store
+  it. A file is the object `git hash-object` names after its clean filters, end-of-line conversion
+  and LFS included, with the mode Git would record, which honours `core.fileMode`; an entry outside
+  a sparse checkout is the index's; a link is its target; a submodule its commit; and a deleted path
+  absent. Nothing is written to the repository, and a fingerprint is at most six `git` processes.
+  So the same commit fingerprints alike on every machine. An ignored file is not covered. It is
+  compared at the archive stage only, so any later edit to a covered file, an untracked one
+  included, makes an archive attempt stale, and committing the evaluated working tree does not;
+  commit, ignore, or remove a stray untracked file before evaluating.
+- **Each commitment's outcome, and the verdict apart.** `htmlspec status --change <change>`, which
+  gains `--trusted`, reports each stage's verdict, every finding, each commitment's outcome with
+  the reason the attempt gives for it, and each check's answer and account, and its payload gains
+  `commitments`. An outcome is not
+  evaluated, not applicable, incomplete, unmet, met, or stale, shown as "stale (was met)". The
+  verdict is unverifiable, none required, unavailable, not evaluated, malformed, untrusted, stale,
+  incomplete, unmet, or eligible, and only none required and eligible permit. Not applicable is
+  counted apart from met and never shown as met, so a change can be "eligible: 0 met, 1 not
+  applicable", and a commitment that applies with every check not applicable is incomplete.
+- **The refusal.** `htmlspec archive` and `--check`, which gain `--trusted`, refuse while the
+  archive verdict is anything but none required or eligible, before anything is written, naming the
+  verdict, every finding, and each outcome, after archival's other findings, and `--yes` does not
+  reach it. The exit is 1, or 2 where
+  the verdict could not be determined. The archive payload gains `commitments`.
+- **`htmlspec evaluate --check`** writes nothing and checks the archive stage of every change
+  archived since the trusted base and every active change holding an archive attempt whose
+  directory differs from the base's, exiting 0 where each permits, 1 where one does not, and 2
+  where one is unverifiable. An active change the base holds exactly as the working tree does is
+  left unchecked and named, in the report and the payload's `skipped`. A named `--trusted` never
+  falls back. This repository's pull requests run it on the pull request's head, not the merge
+  commit, with full history against the base branch, in a job beside the check suite, so a branch
+  rebased onto a newer base takes a new archive attempt.
+- **The workflows.** The `apply` body evaluates a change before its first task, meets each no with
+  tasks written for that change, evaluates again, and stops for the person when a check is still no
+  after the change was revised for it. That is a step the agent takes: the program cannot stop an
+  edit, and archival is where the change is evaluated again. The `archive` body's fourth step opens
+  with the evaluation of the change as built, and the `new` body says that a standard every later
+  change must meet is a commitment, which the change that writes it is not held to.
+- **Where Git is needed.** `evaluate`, its `--check`, `status --change`, and `archive` read Git,
+  with the bounded runner preflight uses and the network closed. Where no trusted revision can be
+  read, nothing passes silently: the verdict is unverifiable where `--trusted` named one or the
+  working tree holds a commitment, and `evaluate` and archival exit 2 on it, while `status` reports
+  it and exits 0. A working tree that holds none is none required, with the reason no revision was
+  read. A shallow clone that lacks the history an ancestry check reads is
+  unverifiable, never untrusted. `validate`, `format`, `list`, `show`, `sync`, `run`, `preflight`,
+  and every stage of `scripts/check` read nothing new.
+- **A project holding no commitment is unaffected.** Its changes need no attempt and archive as at
+  1.4.0, and `status` and archival each add one line saying that none is required and why. They
+  read none of a change's documents for it, and do not fingerprint the implementation, which is
+  read only where an archive attempt is compared with it.
+
+**What this release does not do.** No waiver: a check answered no is met by the work, a change to
+the commitment through a change, or stopping. No program restriction before apply, because no
+command performs apply. A valid attempt proves nothing about whether an agent found what a change
+lacks; the program cannot judge an answer's truth. No change to the element contract, which stays
+at 1.0.0, or to the four artifact kinds, and evidence stays free-form. The release suite checks no
+archived evaluation, because it reads no Git; the pipeline's job does. This repository holds no
+commitment. Every surface change is an addition, which `tests/surface/1.5.json` records. Named
+follow-ups: `publish-commitments-at-archival`, to check each commitment's version against the
+release it last published and write an inventory into the archive;
+`write-a-commitment-through-its-workflow`; `list-the-project-s-commitments`;
+`review-archived-changes-against-a-commitment`; and `hand-an-evaluation-to-a-fresh-session`.
+
+### Upgrading
+
+Upgrade the binary, and run `htmlspec init` with the tools the project uses. It creates
+`htmlspec/commitments/`, installs the new `apply`, `archive`, and `new` bodies, fifteen files for
+`claude,codex,pi`, and moves every installed instruction's recorded release to 1.5.0. Nothing
+installed before is removed, and no document or record has to change. A script reading
+`status --json` or `archive --json` meets a new field, `commitments`, which is null where no project
+holds the change. Until the trusted base holds a commitment, nothing else changes. When it gains
+its first, every active change's archive verdict becomes not evaluated, and none archives until it
+is evaluated as built.
+
+From 1.4.0 or earlier, follow the notes of each release after yours too.
+
 ## 1.4.0 — write, run, and review a runbook through agent workflows
 
 A minor release, and the next published one after 1.3.2: it also carries 1.3.3, below, which was

@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <meta content="1.0.0" name="htmlspec-version">
+    <meta content="design" name="htmlspec-kind">
+    <title>Holding a change to the project's commitments: design</title>
+    <style>
+      @layer htmlspec-fallback {
+        body { margin: 0; padding: 2rem max(1rem, calc((100% - 44rem) / 2)); background: #fdfcfa; color: #1a1a1a; font-family: Charter, Georgia, "Times New Roman", Times, serif; font-size: 1.0625rem; line-height: 1.55; }
+        code, kbd, samp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; }
+        pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.8rem; line-height: 1.45; background: #f2efe9; border-left: 2px solid #d6d2ca; padding: 0.7rem 0.9rem; margin: 0.4rem 0; overflow-x: auto; }
+        .hs-skip-link { position: absolute; left: -9999px; top: 0; }
+        .hs-skip-link:focus { left: 1.5rem; top: 1.5rem; }
+      }
+    </style>
+    <link href="../../../assets/sha256-03627137bcbb81c9/htmlspec.css" rel="stylesheet">
+    <link href="../../../assets/sha256-04ac9a24fc436a87/htmlspec-print.css" media="print" rel="stylesheet">
+  </head>
+  <body>
+    <a class="hs-skip-link" href="#hs-content">Skip to content</a>
+    <div class="hs-page">
+      <header class="hs-masthead">
+        <h1>Holding a change to the project's commitments: design</h1>
+        <p>A commitment is a standard a change must meet before apply and again before archive, while the project's obligations remain what its accepted specifications state. It lives at <code>htmlspec/commitments/&lt;name&gt;/</code> as a specification whose verification units are its yes/no checks, a tasks document of the kinds of work that meet it, a <code>VERSION</code>, and a changelog. A change is held to the commitments of a trusted base: a Git revision named by <code>--trusted</code>, <code>origin/HEAD</code> by default, that the change cannot have written. An evaluation is a sequence of attempts, <code>evaluations/&lt;stage&gt;/&lt;n&gt;.json</code>, each written once by <code>htmlspec evaluate</code> as an unanswered skeleton and answered by the agent. Each attempt pins the trusted revision and every commitment's version and fingerprints. It also records the commit the change stood at, the canonical fingerprints of the change's documents, and a fingerprint of every file outside the project's changes and accepted specifications that Git tracks or would add, as Git would store it. Each later attempt seals the digests of those before it, and the program never writes an attempt again. A pure function derives each commitment's outcome and, apart from them, the change's eligibility verdict, and stores neither. The apply gate is a step of the <code>apply</code> workflow. The archive gate is the program's: <code>htmlspec archive</code> and its <code>--check</code> refuse unless the archive verdict is eligible or none required, and a pull request's pipeline runs <code>htmlspec evaluate --check</code> against its base. A new accepted capability, <code>commitments</code>, holds thirteen requirements, two are added to toolchain-packaging, and six accepted requirements change. The release is the next minor, and the element contract stays at 1.0.0. The plan was approved with revisions on 2026-12-19, and nothing is open.</p>
+        <dl class="hs-meta">
+          <dt>Kind</dt>
+          <dd><span class="hs-kind">design</span></dd>
+          <dt>Contract</dt>
+          <dd>1.0.0</dd>
+          <dt>Subject</dt>
+          <dd>Holding a change to the project's commitments: design</dd>
+        </dl>
+      </header>
+      <main class="hs-main" id="hs-content">
+        <section id="overview">
+          <h2>The shape of it</h2>
+          <p>The pieces, in the order they are built:</p>
+          <ol>
+            <li><strong>The release opens</strong> on top of 1.4.0, so the next minor's surface file exists before anything is added (decision 26).</li>
+            <li><strong>The pure model, tests first.</strong> A new module, <code>crates/htmlspec-cli/src/commitments.rs</code>, holds the types, the attempt parser, the skeleton writer, the history check, and <code>assess</code>, which turns values into outcomes and a verdict. Table-driven tests hold every row of the transition table before any body is written (decisions 7, 14, 15, and 22).</li>
+            <li><strong>Git and the implementation fingerprint, tests first.</strong> A new module, <code>crates/htmlspec-cli/src/git.rs</code>, is the one place the program reads a repository, and <code>commitments::implementation</code> computes the fingerprint (decisions 13 and 20).</li>
+            <li><strong>Commitments in the project:</strong> the fifth place, two templates, <code>htmlspec new commitment</code>, and the reader of commitments at a revision (decisions 2, 3, and 9).</li>
+            <li><strong>The fixtures and the eight cases' program-level tests,</strong> then <code>htmlspec evaluate</code> and its <code>--check</code> (decisions 10, 18, 19, and 22).</li>
+            <li><strong>The reports and the gate:</strong> <code>status</code> and archival's refusal (decisions 15 and 16).</li>
+            <li><strong>The workflow texts</strong> in <code>apply</code>, <code>archive</code>, and <code>new</code>, held by wording tests, then the installed copies (decision 21).</li>
+            <li><strong>The pipeline step</strong> beside the check suite (decision 19).</li>
+            <li><strong>The agent-level dry runs</strong> on deliberately failing fixture changes, with a baseline arm (decision 23).</li>
+            <li><strong>The specification and the merge,</strong> then the checks, the review, and archival.</li>
+          </ol>
+          <p><strong>The formal-methods gate of this repository's <code>AGENTS.md</code> is active, in both of its parts.</strong> The state-and-protocol part applies, because correctness depends on how one stage's evaluation evolves. Underneath it, the trusted base, the change's documents, the implementation, and the attempts each change. What is refused in each state, how each refusal recovers, and how attempts accumulate without loss all matter. The repository has no modeling tool, so the model below is state variables, a figure, a transition table, invariants, illegal states, and failure and recovery. It is encoded in sum types where a type can rule a state out, and in table-driven tests of <code>assess</code>, one per transition, where it cannot. The strategy-and-uncertainty part applies too, because whether an agent finds an omission is stochastic behaviour the program cannot check. Decision 23 states that experiment's hypothesis, arms, inputs, and failure criteria before it runs. No new dependency is added for either part.</p>
+        </section>
+        <section id="settled">
+          <h2>What the approval settled</h2>
+          <p>The person settled the term on 2026-12-19. The approval of the same day, "APPROVED WITH REVISIONS", settled every other question this plan's first draft left open, and added revisions to trust, the implementation, history, outcomes, enforcement, and verification. Each row names the decision that records it. Where the approval left a detail to this design, a decision records the choice and its reason, and none is left open.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Question in the first draft</th>
+                <th>Settled as</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1. The term</td>
+                <td>"commitment", by the person: "I like htmlspec new commitment".</td>
+                <td>1</td>
+              </tr>
+              <tr>
+                <td>2. Who judges, what the program enforces, and where each gate lives</td>
+                <td>As recommended: the agent judges, the program checks structure, freshness, provenance, and history. Apply is a workflow step, archive is the program's, and a pipeline runs a check. The approval's section 6 sharpens the wording.</td>
+                <td>6 and 8</td>
+              </tr>
+              <tr>
+                <td>3. The record's place and format</td>
+                <td>As recommended: JSON in <code>evaluations/</code>, beside the evidence and outside it. The approval's section 4 makes it a sequence of attempt files.</td>
+                <td>5 and 14</td>
+              </tr>
+              <tr>
+                <td>4. How it terminates</td>
+                <td>As recommended: a fixed list of checks for each release, no check added by an evaluator, and the person after a second round.</td>
+                <td>7</td>
+              </tr>
+              <tr>
+                <td>5. The version and the order</td>
+                <td>As recommended: the next minor, 1.5.0 if this change is archived first, with no <code>FOLLOWS</code>.</td>
+                <td>26</td>
+              </tr>
+              <tr>
+                <td>6. The scope of the first change</td>
+                <td>As recommended, and kept by the approval's section 8.</td>
+                <td>The proposal's "What follows this change"</td>
+              </tr>
+              <tr>
+                <td>7. Which release binds a change in flight</td>
+                <td><strong>Replaced</strong> by the approval's section 2: a trusted, pinned baseline. A change cannot weaken the commitments it is evaluated against, and in a pull request they are read from the trusted base commit.</td>
+                <td>11 and 12</td>
+              </tr>
+              <tr>
+                <td>8. Whether a person can archive over a no</td>
+                <td>As recommended: no waiver.</td>
+                <td>16</td>
+              </tr>
+              <tr>
+                <td>9. What a commitment's tasks document holds</td>
+                <td>As recommended: the kinds of work that meet it, read and never copied.</td>
+                <td>3</td>
+              </tr>
+              <tr>
+                <td>10. Who evaluates</td>
+                <td>As recommended: the session that works the stage. A fresh session is a follow-up.</td>
+                <td>25</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>The approval's sections, and where each is met:</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Approval section</th>
+                <th>Met by</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1. Preserve the core design</td>
+                <td>Decisions 2, 3, 5, 10, and 16, unchanged in substance.</td>
+              </tr>
+              <tr>
+                <td>2. Trusted commitment definitions</td>
+                <td>Decisions 11, 12, and 20, "Trust and provenance" in the model, and verification case 7.</td>
+              </tr>
+              <tr>
+                <td>3. Evaluate the implementation</td>
+                <td>Decisions 13 and 17, "The implementation fingerprint" in the model, and verification case 6.</td>
+              </tr>
+              <tr>
+                <td>4. Preserve evaluation history</td>
+                <td>Decision 14, "History" in the model, and verification case 8.</td>
+              </tr>
+              <tr>
+                <td>5. Define outcome semantics</td>
+                <td>Decision 15, and "Outcomes and the verdict" in the model.</td>
+              </tr>
+              <tr>
+                <td>6. Enforcement boundaries</td>
+                <td>Decision 8, and the risk "The apply gate is a step an agent takes".</td>
+              </tr>
+              <tr>
+                <td>7. Discovery and negative controls</td>
+                <td>Decisions 22 and 23, and "Verification cases" below.</td>
+              </tr>
+              <tr>
+                <td>8. Scope</td>
+                <td>The proposal's "What follows this change" and "Scope", unchanged but for cross-repository rollout, now named.</td>
+              </tr>
+              <tr>
+                <td>9. Execution and reporting</td>
+                <td>The tasks, groups 1 to 12, whose last groups run the validations, the Nix checks, and the negative controls, and report against this table.</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <section id="terms">
+          <h2>The terms</h2>
+          <p>Each term names a real distinction, as <code>AGENTS.md</code> asks, and the code, the bodies, and the specification use these words and no others.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Term</th>
+                <th>Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>commitment</td>
+                <td>A standard a change must meet before apply and before archive, kept at <code>htmlspec/commitments/&lt;name&gt;/</code>. Its requirements are what it asks of a change. They are never obligations of the project, which remain what the accepted specifications state. "Commit" for a version-control commit is unrelated, and nothing here shortens "commitment" to it.</td>
+              </tr>
+              <tr>
+                <td>check</td>
+                <td>One yes/no question a commitment asks of a change: a verification unit of its specification, naming the requirement or scenario it checks. A release of a commitment fixes its list of checks.</td>
+              </tr>
+              <tr>
+                <td>trusted base</td>
+                <td>The Git revision whose commitments a change is held to: what <code>--trusted</code> names, or <code>origin/HEAD</code>. It is a commit the change cannot have written, such as the branch it will merge into.</td>
+              </tr>
+              <tr>
+                <td>basis</td>
+                <td>Where the commitments in force were read from: the trusted base, or, where no trusted revision can be read and none was named, nowhere, because the working tree holds none.</td>
+              </tr>
+              <tr>
+                <td>stage</td>
+                <td><code>apply</code>, before the first task leaves <code>todo</code>, or <code>archive</code>, after the project's version is raised and before archival.</td>
+              </tr>
+              <tr>
+                <td>attempt</td>
+                <td>One evaluation of one change at one stage: the file <code>evaluations/&lt;stage&gt;/&lt;n&gt;.json</code>. The program writes its skeleton once, and the agent writes its answers.</td>
+              </tr>
+              <tr>
+                <td>current attempt</td>
+                <td>The highest-numbered attempt of a stage. It is derived from the files, never stored. Every earlier attempt is sealed.</td>
+              </tr>
+              <tr>
+                <td>sealed</td>
+                <td>Said of an earlier attempt whose digest a later attempt records. It is kept as its bytes, and nothing writes it again.</td>
+              </tr>
+              <tr>
+                <td>answer</td>
+                <td>Of a commitment: it applies, with a reason where the agent gives one, or it does not apply, with a reason. Of a check: yes, with an account and the units that meet it; no, with what is missing; or not applicable, with a reason. A check can also be unanswered.</td>
+              </tr>
+              <tr>
+                <td>document fingerprint</td>
+                <td>The <code>sha256:</code> digest of a document's canonical form, as <code>runbook_release</code> computes it for a runbook's documents. A change to formatting alone leaves it unchanged.</td>
+              </tr>
+              <tr>
+                <td>implementation fingerprint</td>
+                <td>The <code>htmlspec-tree/v1</code> digest of every file outside the project's changes and accepted specifications that Git tracks or would add, as Git would store it, as decision 13 defines it.</td>
+              </tr>
+              <tr>
+                <td>outcome</td>
+                <td>One commitment's state at one stage: not evaluated, not applicable, incomplete, unmet, met, or stale.</td>
+              </tr>
+              <tr>
+                <td>verdict</td>
+                <td>A change's eligibility at one stage, apart from any outcome: unverifiable, none required, unavailable, not evaluated, malformed, untrusted, stale, incomplete, unmet, or eligible. It is derived each time, never stored.</td>
+              </tr>
+              <tr>
+                <td>permits</td>
+                <td>A verdict permits the stage's next step when it is none required or eligible.</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <section id="contract">
+          <h2>What the contract says, and where it is silent</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Accepted requirement</th>
+                <th>What this change does with it</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>contract-authority's <a href="../../../specs/contract-authority/spec.html#req-the-project-s-obligations-are-what-its-accepted-specifications-state">"The project's obligations are what its accepted specifications state"</a></td>
+                <td>Unchanged, and the reason for the term. A commitment is not an accepted specification, so its requirements are not the project's obligations. The accepted requirement this change adds is what makes meeting them a condition of archival (decision 4).</td>
+              </tr>
+              <tr>
+                <td>contract-authority's <a href="../../../specs/contract-authority/spec.html#req-every-workflow-carries-this-obligation-in-one-wording">"Every workflow carries this obligation in one wording"</a></td>
+                <td>Unchanged. The block every body repeats is not touched, and the citation rule for a commitment is a sentence of its own in <code>apply</code> and <code>archive</code>.</td>
+              </tr>
+              <tr>
+                <td>contract-authority's <a href="../../../specs/contract-authority/spec.html#req-generated-example-content-is-non-normative-and-its-survival-is-reported">"Generated example content is non-normative and its survival is reported"</a></td>
+                <td>Relied on. The commitment templates join the scan of every template, and a commitment that still carries a template's example is unavailable (decision 9).</td>
+              </tr>
+              <tr>
+                <td>artifact-kinds' <a href="../../../specs/artifact-kinds/spec.html#req-a-change-is-a-directory-of-kinded-documents">"A change is a directory of kinded documents"</a></td>
+                <td>Unchanged. A commitment's documents are of two of the four kinds, and an attempt is no document at all.</td>
+              </tr>
+              <tr>
+                <td>artifact-kinds' <a href="../../../specs/artifact-kinds/spec.html#req-a-change-s-evidence-is-kept-in-the-change-and-is-not-one-of-its-documents">"A change's evidence is kept in the change and is not one of its documents"</a></td>
+                <td>Unchanged, and in conflict with the note, which puts a "not applicable" in <code>evidence/</code>. The attempts go beside the evidence instead (decision 5).</td>
+              </tr>
+              <tr>
+                <td>artifact-kinds' <a href="../../../specs/artifact-kinds/spec.html#req-every-synthesis-and-every-contract-update-is-agent-driven">"Every synthesis and every contract update is agent-driven"</a></td>
+                <td>Unchanged, and followed. A skeleton is a copy, as the start of a run is. Every answer is the agent's, and the program only checks (decision 6).</td>
+              </tr>
+              <tr>
+                <td>runbook-authority's <a href="../../../specs/runbook-authority/spec.html#req-a-runbook-is-two-documents-of-existing-kinds">"A runbook is two documents of existing kinds"</a>, <a href="../../../specs/runbook-authority/spec.html#req-the-canonical-procedure-carries-no-completion-state">"The canonical procedure carries no completion state"</a>, <a href="../../../specs/runbook-authority/spec.html#req-a-runbook-records-what-its-history-taught">"A runbook records what its history taught"</a>, and <a href="../../../specs/runbook-authority/spec.html#req-a-runbook-carries-an-independently-checked-release-version">"A runbook carries an independently checked release version"</a></td>
+                <td>Unchanged, and the model for a commitment's shape.</td>
+              </tr>
+              <tr>
+                <td>runbook-execution's <a href="../../../specs/runbook-execution/spec.html#req-a-record-carries-the-procedure-it-ran-and-the-obligations-it-attests-to">"A record carries the procedure it ran and the obligations it attests to"</a>, <a href="../../../specs/runbook-execution/spec.html#req-a-run-is-one-record-from-start-to-finish">"A run is one record from start to finish"</a>, and <a href="../../../specs/runbook-execution/spec.html#req-a-run-s-record-is-history-rather-than-contract">"A run's record is history rather than contract"</a></td>
+                <td>Unchanged, and the precedents. An attempt copies its checks as a run's record copies its requirements. The start of a run "SHALL NOT overwrite an existing record", and <code>evaluate</code> writes no existing attempt. A count "SHALL be derived from the records rather than stored", and the current attempt and every verdict are derived. Unlike a run, an evaluation is many attempts rather than one record, because the approval's section 4 asks that each conclusion survive the next.</td>
+              </tr>
+              <tr>
+                <td>runbook-portability's <a href="../../../specs/runbook-portability/spec.html#req-a-prerequisite-run-is-met-by-a-finished-passed-record">"A prerequisite run is met by a finished, passed record"</a> and <a href="../../../specs/runbook-portability/spec.html#req-preflight-gates-the-creation-of-a-run">"Preflight gates the creation of a run"</a></td>
+                <td>Unchanged, and the precedents for a reader that never passes what it could not read ("unavailable … and never met"), for bounded probes, and for a fresh observation on each retry. The Git reader takes preflight's bounded runner (decision 20).</td>
+              </tr>
+              <tr>
+                <td>project-bootstrap's <a href="../../../specs/project-bootstrap/spec.html#req-a-project-has-a-declared-root-holding-one-asset-store">"A project has a declared root holding one asset store"</a> and <a href="../../../specs/project-bootstrap/spec.html#req-bootstrapping-is-repeatable-without-loss">"Bootstrapping is repeatable without loss"</a></td>
+                <td>Modified: a fifth place, with the reason the first asks of one, and the place among those a repeated bootstrap leaves unchanged.</td>
+              </tr>
+              <tr>
+                <td>project-bootstrap's <a href="../../../specs/project-bootstrap/spec.html#req-bootstrapping-installs-agent-instructions-for-the-tools-a-project-uses">"Bootstrapping installs agent instructions for the tools a project uses"</a></td>
+                <td>Unchanged, and the limit on the apply gate: no command performs <code>apply</code>. It also forbids a body that names a command the program does not have, which orders the tasks.</td>
+              </tr>
+              <tr>
+                <td>project-bootstrap's <a href="../../../specs/project-bootstrap/spec.html#req-commands-resolve-the-project-from-any-directory-beneath-it">"Commands resolve the project from any directory beneath it"</a></td>
+                <td>Unchanged. The Git reader asks the repository holding the project. The implementation is the repository the command runs in, which is the same one except under <code>--store</code> (decision 20).</td>
+              </tr>
+              <tr>
+                <td>toolchain-packaging's <a href="../../../specs/toolchain-packaging/spec.html#req-project-checks-are-runnable-as-one-command">"Project checks are runnable as one command"</a></td>
+                <td>Unchanged, and the reason the pipeline check is a step beside the suite. "Every stage of the suite SHALL read the working tree rather than a repository's history", and the sandbox has no repository. The suite's own tests build scratch repositories with the sandbox's <code>gitMinimal</code>, as the Python ban's tests do, and read no history of this one (decision 19).</td>
+              </tr>
+              <tr>
+                <td>toolchain-packaging's <a href="../../../specs/toolchain-packaging/spec.html#req-a-single-command-exposes-validate-format-and-init">"The command surface names its operations as OpenSpec names them"</a></td>
+                <td>Modified: it fixes every spelling, so it gains <code>evaluate</code>, <code>post commitment</code>, and <code>post evaluation</code>, and creation's subject gains "a commitment" (decision 10).</td>
+              </tr>
+              <tr>
+                <td>toolchain-packaging's <a href="../../../specs/toolchain-packaging/spec.html#req-archival-refuses-on-the-contract-and-asks-about-the-work">"Archival refuses on the contract and asks about the work"</a> and <a href="../../../specs/toolchain-packaging/spec.html#req-archival-supports-a-mode-that-checks-without-performing">"Archival supports a mode that checks without performing"</a></td>
+                <td>Modified: one more refusal on the contract, which the mode applies (decision 16).</td>
+              </tr>
+              <tr>
+                <td>toolchain-packaging's <a href="../../../specs/toolchain-packaging/spec.html#req-the-command-surface-reports-a-change-s-completion">"The command surface reports a change's completion"</a></td>
+                <td>Modified: the report carries each stage's outcomes and verdict (decision 15).</td>
+              </tr>
+              <tr>
+                <td>toolchain-packaging's <a href="../../../specs/toolchain-packaging/spec.html#req-exit-codes-distinguish-outcomes">"Exit codes distinguish outcomes"</a></td>
+                <td>Followed: a refusal about the change exits 1, and a verdict that could not be determined, because Git or a trusted revision could not be read, exits 2.</td>
+              </tr>
+              <tr>
+                <td>toolchain-packaging's <a href="../../../specs/toolchain-packaging/spec.html#req-the-command-surface-is-stable-within-a-major-version">"The command surface is stable within a major version"</a></td>
+                <td>Followed. Everything is an addition: one operation, one object of <code>new</code>, flags, and payload fields, recorded in the minor's surface file and the published schemas.</td>
+              </tr>
+              <tr>
+                <td>document-schema's <a href="../../../specs/document-schema/spec.html#req-semantic-units-are-identified-by-class">"Semantic units are identified by class"</a> and <a href="../../../specs/document-schema/spec.html#req-cross-references-address-units-by-identifier">"Cross-references address units by identifier"</a></td>
+                <td>Unchanged. A check is a verification, and its canonical outcome is <code>not-run</code>. A commitment's documents are none of the places a reference reaches beyond, so they reach only themselves, and a check names a requirement of its own document.</td>
+              </tr>
+              <tr>
+                <td>document-validation's <a href="../../../specs/document-validation/spec.html#req-a-specification-requirement-without-verification-is-reported-as-incomplete">"A specification requirement without verification is reported as incomplete"</a></td>
+                <td>Unchanged, and useful here: in a commitment, a requirement no check names is warned.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p><strong>Where the contract is silent.</strong> No accepted requirement names a standard a change must meet, a gate before a change's work starts, a trusted revision, a fingerprint of an implementation, or a file the program reads beside a change's documents other than <code>FOLLOWS</code> and archival's <code>VERSION</code> and <code>runbooks.json</code>. No operation of the program reads a repository's history today, apart from preflight's <code>git status</code>. Each point is decided here, under the approval, and none is presented as the project's rule until archival applies it.</p>
+        </section>
+        <section id="note-conflicts">
+          <h2>Where the note departs from the contract</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>The note says</th>
+                <th>The requirement it meets</th>
+                <th>What this design does</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>"obligations are checks …"</td>
+                <td>contract-authority's "The project's obligations are what its accepted specifications state"</td>
+                <td>The person renamed the entity "commitment" (decision 1), and a commitment's requirements stay outside the project's obligations (decision 4).</td>
+              </tr>
+              <tr>
+                <td>"Security obligation: NOT APPLICABLE … In the change's evidence/ directory"</td>
+                <td>artifact-kinds' "A change's evidence is kept in the change and is not one of its documents": evidence's "format is its author's choice", and "No operation of the program SHALL rewrite a file beneath a change's evidence"</td>
+                <td>The attempts sit in <code>evaluations/</code>, beside the evidence. That keeps the note's real point: the record lives in the change, "not in the obligation definition itself" (decision 5).</td>
+              </tr>
+              <tr>
+                <td>"Until those tasks are incorporated, apply is refused."</td>
+                <td>project-bootstrap's "Bootstrapping installs agent instructions for the tools a project uses": "A workflow SHALL be installed whether or not a command performs it", and no command performs <code>apply</code></td>
+                <td>The apply gate is a workflow step that reads a verdict the program computes. The program's refusal is at archival and in the pipeline (decision 8).</td>
+              </tr>
+              <tr>
+                <td>"Each requirement has an identifier, scenarios describing when it applies, and checks"</td>
+                <td>document-schema's "Semantic units are identified by class", whose vocabulary has no unit for a check</td>
+                <td>A check is a verification unit that names its requirement (decision 3).</td>
+              </tr>
+              <tr>
+                <td><code>.htmlspec</code>, <code>/htmlspec new</code>, <code>/htmlspec apply</code></td>
+                <td>project-bootstrap's "A project has a declared root holding one asset store" names <code>htmlspec/</code>. The invocations are a tool's spelling.</td>
+                <td>The real names are used: <code>htmlspec/</code>, <code>/htmlspec:new</code>, and <code>/htmlspec:apply</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <section id="model">
+          <h2>The model</h2>
+          <h3>The types</h3>
+          <p>Types first, as <code>AGENTS.md</code> asks, so each illegal state below is one the compiler refuses rather than one a test has to find. A sketch of <code>crates/htmlspec-cli/src/commitments.rs</code> and <code>git.rs</code>, whose names and signatures the tasks build against:</p>
+          <pre><code>pub enum Stage { Apply, Archive }
+
+pub struct CommitmentName(String);       // a plain name; a new one held to is_a_new_runbook_name
+pub struct UnitId(String);               // a unit's identifier, as a document declares it
+pub struct NonEmpty&lt;T&gt;(Vec&lt;T&gt;);          // its constructor refuses an empty vector
+pub struct Account(String);              // trimmed, not empty, no character first_hidden finds
+pub struct AttemptNumber(NonZeroU32);    // 1, 2, 3 ... as a file name holds it
+
+// git.rs.
+pub struct ObjectName(String);           // a full object name, as an attempt records one
+pub struct Revision(ObjectName);         // built only by resolution; never the working tree
+pub enum GitFault {
+    NoGit,                                // no `git` on the search path
+    NotARepository,                       // the directory is in no repository
+    Unresolved { named: String },         // the revision does not name a commit
+    MissingObject { object: ObjectName }, // a shallow clone, or history rewritten
+    TimedOut, Failed { said: String },
+}
+pub struct Git { program: PathBuf, deadline: Duration }  // the machine's `git`, found once, passed to every read
+impl Git {
+    pub fn on_search_path(search_path: &amp;[PathBuf]) -&gt; Result&lt;Git, GitFault&gt;;  // NoGit where none is
+    pub fn on_this_machine() -&gt; Result&lt;Git, GitFault&gt;;
+    pub fn resolve(&amp;self, directory: &amp;Path, named: &amp;str) -&gt; Result&lt;Revision, GitFault&gt;;
+    pub fn head(&amp;self, directory: &amp;Path) -&gt; Result&lt;Revision, GitFault&gt;;
+    pub fn is_ancestor(&amp;self, directory: &amp;Path, ancestor: &amp;ObjectName, descendant: &amp;Revision) -&gt; Result&lt;bool, GitFault&gt;;
+    pub fn list_tree(&amp;self, directory: &amp;Path, revision: &amp;Revision, path: &amp;str) -&gt; Result&lt;Vec&lt;TreeEntry&gt;, GitFault&gt;;
+    // Revised on review: one listing and one batch read for a revision's files, not two processes each.
+    pub fn list_tree_recursive(&amp;self, directory: &amp;Path, revision: &amp;Revision, path: &amp;str) -&gt; Result&lt;Vec&lt;TreeEntry&gt;, GitFault&gt;;
+    pub fn read_objects(&amp;self, directory: &amp;Path, objects: &amp;[ObjectName]) -&gt; Result&lt;Vec&lt;Vec&lt;u8&gt;&gt;, GitFault&gt;;  // one cat-file --batch
+    pub fn hash_paths(&amp;self, top: &amp;Path, paths: &amp;[Vec&lt;u8&gt;]) -&gt; Result&lt;Vec&lt;ObjectName&gt;, GitFault&gt;;   // one hash-object --stdin-paths, no -w
+    pub fn untracked_paths(&amp;self, top: &amp;Path) -&gt; Result&lt;Vec&lt;Vec&lt;u8&gt;&gt;, GitFault&gt;;                     // ls-files --others --exclude-standard
+    pub fn trusts_executable_bit(&amp;self, directory: &amp;Path) -&gt; Result&lt;bool, GitFault&gt;;                // core.fileMode
+    pub fn differing_beneath(&amp;self, directory: &amp;Path, revision: &amp;Revision, path: &amp;str) -&gt; Result&lt;Vec&lt;Vec&lt;u8&gt;&gt;, GitFault&gt;;
+    pub fn top_level(&amp;self, directory: &amp;Path) -&gt; Result&lt;PathBuf, GitFault&gt;;
+    pub fn index_paths(&amp;self, top: &amp;Path) -&gt; Result&lt;Vec&lt;IndexEntry&gt;, GitFault&gt;;
+    pub fn modified(&amp;self, directory: &amp;Path, excluding: &amp;[String]) -&gt; Result&lt;bool, GitFault&gt;;
+}
+
+pub struct TrustedBase { named: String, revision: Revision }      // the base a gate is given now
+pub struct PinnedBase { named: String, revision: ObjectName }     // the base an attempt recorded
+pub enum Basis {
+    Trusted(TrustedBase),
+    // No revision was named, none could be read, and the working tree holds no commitment.
+    NoneAnywhere { why: GitFault },
+}
+
+pub struct Commitment {
+    name: CommitmentName,
+    version: RunbookVersion,              // runbook_release's three-integer version, reused
+    specification: ContentDigest,         // runbook_release's canonical fingerprint, reused
+    tasks: ContentDigest,
+    checks: NonEmpty&lt;Check&gt;,
+}
+pub struct Check { id: UnitId, question: String, names: NonEmpty&lt;UnitId&gt; }
+pub enum Unavailable {
+    Unreadable(String), Invalid(Vec&lt;htmlspec_validate::Diagnostic&gt;), ExampleContent(Vec&lt;String&gt;),
+    NoVersion(String), NoChangelogHeading(RunbookVersion), NoCheck,
+    CheckNamesNothing(UnitId), CheckRecordsAnOutcome(UnitId),
+}
+pub struct Held(BTreeMap&lt;CommitmentName, Result&lt;Commitment, Unavailable&gt;&gt;);  // each keyed by its own name
+
+pub enum ChangeDocument { Proposal, Design, Tasks, Specification }
+pub struct ChangeDocuments(BTreeMap&lt;ChangeDocument, ContentDigest&gt;);
+pub struct ChangeUnits {
+    units: BTreeSet&lt;UnitId&gt;,
+    tasks: BTreeMap&lt;UnitId, StepState&gt;,   // prerequisites::StepState, reused
+    removed: BTreeSet&lt;UnitId&gt;,
+}
+pub struct Implementation { digest: ContentDigest, paths: usize }
+pub enum FingerprintFault { Git(GitFault), Unmerged(NonEmpty&lt;String&gt;), Unreadable { path: String, error: String } }
+
+/// One attempt, parsed at the boundary. Built only by `parse_attempt`.
+pub struct Attempt {
+    stage: Stage,
+    number: AttemptNumber,
+    sealed: Vec&lt;(AttemptNumber, ContentDigest)&gt;,  // checked against the files by check_history
+    since: Since,
+    trusted: PinnedBase,
+    evaluated: Evaluated,
+    commitments: Vec&lt;Evaluation&gt;,                // unique, name order
+}
+pub enum Since { First, Unwritten, Written(Account) }  // First only for attempt 1
+pub struct Evaluated {
+    head: ObjectName, modified: bool,
+    implementation: Implementation, documents: ChangeDocuments,
+}
+pub struct Evaluation {
+    name: CommitmentName, version: RunbookVersion,
+    specification: ContentDigest, tasks: ContentDigest,
+    checks: Vec&lt;CopiedCheck&gt;,                     // identifiers, questions, and named units, as copied
+    judgment: Judgment,
+}
+pub enum Judgment {
+    Unjudged,                                     // every check left unanswered
+    DoesNotApply { reason: Account },             // every check left unanswered
+    Applies { reason: Option&lt;Account&gt;,          // kept where the agent gives one
+              answers: Vec&lt;Answer&gt; },             // one per copied check, in the copied order
+}
+pub enum Answer {
+    Unanswered,
+    Yes { account: Account, met_by: NonEmpty&lt;UnitId&gt; },
+    No { missing: Account },
+    NotApplicable { reason: Account },
+}
+
+/// A stage's attempts as they sit on disk, numbered from 1 with no gap. Built only by
+/// `History::new`, which refuses a gap or a number given twice. The current attempt is held apart.
+pub struct History { earlier: Vec&lt;(AttemptNumber, Vec&lt;u8&gt;)&gt;, current: (AttemptNumber, Vec&lt;u8&gt;) }
+impl History {
+    pub fn new(attempts: Vec&lt;(AttemptNumber, Vec&lt;u8&gt;)&gt;) -&gt; Result&lt;Option&lt;History&gt;, NonEmpty&lt;RecordFault&gt;&gt;;
+    pub fn sealing(&amp;self) -&gt; Option&lt;(AttemptNumber, Vec&lt;(AttemptNumber, ContentDigest)&gt;)&gt;;  // what --again writes
+}
+
+/// What its answers give, apart from freshness.
+pub enum Answered { NotApplicable(Account), Incomplete(NonEmpty&lt;Gap&gt;), Unmet(NonEmpty&lt;Shortfall&gt;), Met }
+
+/// One commitment's state at one stage.
+pub enum Outcome {
+    NotEvaluated,
+    NotApplicable(Account),
+    Incomplete(NonEmpty&lt;Gap&gt;),
+    Unmet(NonEmpty&lt;Shortfall&gt;),
+    Met,
+    Stale { was: Answered, why: NonEmpty&lt;Staleness&gt; },
+}
+
+/// A change's eligibility at one stage, apart from any outcome. Derived, never stored.
+pub enum Verdict {
+    Unverifiable(NonEmpty&lt;Unverifiable&gt;),  // the base, the attempt's revision, its ancestry, the implementation
+    NoneRequired(Basis),
+    Unavailable(NonEmpty&lt;(CommitmentName, Unavailable)&gt;),
+    NotEvaluated,
+    Malformed(NonEmpty&lt;RecordFault&gt;),
+    Untrusted(NonEmpty&lt;Provenance&gt;),
+    Stale(NonEmpty&lt;Staleness&gt;),
+    Incomplete(NonEmpty&lt;Gap&gt;),
+    Unmet(NonEmpty&lt;Shortfall&gt;),
+    Eligible { met: usize, not_applicable: usize },
+}
+impl Verdict { pub fn permits(&amp;self) -&gt; bool { matches!(self, Self::NoneRequired(_) | Self::Eligible { .. }) } }
+
+pub struct Assessment {
+    verdict: Verdict,
+    later: Vec&lt;Finding&gt;,                          // every later rule's findings that can still be read
+    outcomes: Vec&lt;(CommitmentName, Option&lt;Outcome&gt;)&gt;,
+    differs: Vec&lt;CommitmentName&gt;,                 // working-tree copies that differ: reported, never decisive
+}
+
+/// Everything `assess` reads, as values. Built at the boundary by `read_inputs`.
+pub struct Inputs {
+    basis: Result&lt;Basis, GitFault&gt;,
+    held: Held,                                   // at the trusted base
+    working_tree_differs: Vec&lt;CommitmentName&gt;,   // reported, never decisive
+    history: Result&lt;Option&lt;History&gt;, NonEmpty&lt;RecordFault&gt;&gt;,
+    at_attempt: Option&lt;Result&lt;Held, GitFault&gt;&gt;,  // at the current attempt's revision
+    ancestry: Option&lt;Result&lt;bool, GitFault&gt;&gt;,    // that revision is the base or its ancestor
+    documents: ChangeDocuments,
+    implementation: Option&lt;Result&lt;Implementation, FingerprintFault&gt;&gt;,  // read and compared at the archive stage only
+    units: ChangeUnits,
+}
+
+pub fn parse_attempt(stage: Stage, number: AttemptNumber, bytes: &amp;[u8]) -&gt; Result&lt;Attempt, NonEmpty&lt;RecordFault&gt;&gt;;
+pub fn skeleton(stage: Stage, number: AttemptNumber, sealed: &amp;[(AttemptNumber, ContentDigest)],
+                trusted: &amp;TrustedBase, evaluated: &amp;Evaluated, held: &amp;[Commitment]) -&gt; String;
+pub fn check_history(stage: Stage, history: &amp;History) -&gt; Result&lt;Attempt, NonEmpty&lt;RecordFault&gt;&gt;;
+pub fn assess(stage: Stage, inputs: &amp;Inputs) -&gt; Assessment;
+pub fn implementation(git: &amp;Git, working: &amp;Path, project: &amp;ProjectRoot) -&gt; Result&lt;Implementation, FingerprintFault&gt;;</code></pre>
+          <p><code>parse_attempt</code>, <code>skeleton</code>, <code>check_history</code>, and <code>assess</code> are pure. Reading Git, the commitments, the change's documents, and the attempts happens at the boundary, in <code>git.rs</code> and <code>commitments::read_inputs</code>, and the core is handed values. This is <code>AGENTS.md</code>'s "keep the decision-making core pure", and it is what lets every row of the transition table be a constructed value in a test that needs no repository.</p>
+          <p><strong>The types as task 2.1 built them, and where they depart from the draft this design first gave.</strong> Implementation settled each departure, and none changes a decision. A pure parser cannot build a <code>Revision</code>, which only resolution may build, so an attempt records its base as a <code>PinnedBase</code> and its HEAD as an <code>ObjectName</code>, and the gate asks Git about both. For the same reason <code>MissingObject</code> names an object rather than a revision. <code>Inputs.history</code> can now say why the files are not a history, because <code>History::new</code> refuses a gap and the verdict needs a malformed finding to report it. <code>Inputs.implementation</code> carries a <code>FingerprintFault</code>, because an unmerged path or an unreadable file is not a fault of Git. It is compared at the archive stage only, and, since review of group 6, read only there: it is <code>None</code> unless the stage is archive, the base holds a commitment, and the current attempt parses, because fingerprinting reads every tracked file and <code>status</code> on a project with no commitment paid for it every time. Where it is compared and left unread, the verdict is unverifiable, never fresh. An attempt's skeleton records the fingerprint at both stages, and <code>evaluate</code> takes it when it writes one. <code>Verdict::Unverifiable</code> carries every cause, because rule 1 has four sources besides the base: the commitments at the attempt's revision, its ancestry, the implementation, and a boundary that read no provenance or left the implementation unread where it is compared, each refused rather than trusted. A basis of nowhere beside commitments is refused the same way. <code>Outcome::Stale</code> carries an <code>Answered</code> rather than a boxed <code>Outcome</code>, so "stale (was stale)" and "stale (was not evaluated)" cannot be built. Every finding list in a verdict and every list of faults is non-empty by its type. <code>Assessment</code> gains <code>later</code>, every later rule's findings that can still be read, and <code>differs</code>, as "Outcomes and the verdict" and decision 15 ask. <code>History</code> holds its current attempt apart, so reading it needs no unchecked index, and gains <code>sealing</code>, the pure half of <code>--again</code>. <code>Unavailable</code> gains a changelog with no heading for the version, which decision 9 lists, and a check that names nothing. <code>Held</code> keys each commitment by its own name, so a key and its commitment cannot disagree. Since the dry runs, <code>Judgment::Applies</code> carries an optional <code>reason</code>, as "An attempt" below says.</p>
+          <p><strong>The boundary as task 4.4 built it.</strong> The reads are methods of a <code>Reader</code> in <code>commitments::read</code>, holding the machine's <code>git</code>, the project, and the directory the command runs in. <code>read_inputs</code> is two halves: <code>gather</code> reads what every stage shares, the basis, the commitments held, the working-tree difference, and the change, and <code>inputs</code> adds one stage's history and provenance, so a report on both stages reads the shared half once. The implementation fingerprint is the <code>Reader</code>'s, taken once a command and only when first asked for: by <code>inputs</code> where an archive attempt is compared with it, and by <code>evaluated</code> where an attempt records it. <code>Unavailable</code> gains <code>NotOfItsKind</code>, for a commitment document declaring another kind than its file's. <code>RecordFault</code> gains <code>Stray</code>, for an entry of a stage's directory that is no attempt, and <code>Unreadable</code>, for one that cannot be read. A hidden entry is passed over, <code>evaluate</code>'s temporary file among them, because a removed attempt is caught by the next one's seal and not by what else the directory holds. A check's identifier is a verification's, so it begins <code>verify-</code>, as the schema requires, and its question is its heading without that identifier. Group 5 made one command read each revision once: the reader keeps what it read at each revision, so the base read for the basis is the one the gate compares and the one an attempt pinned to the base is checked against. And the working tree's copies, which are only reported, are compared with the base's as their four files' bytes rather than validated, since validating and formatting a commitment's documents is most of a command's time.</p>
+          <h3>An attempt</h3>
+          <p>What <code>htmlspec evaluate add-user-invitations --stage apply --again</code> writes as <code>evaluations/apply/2.json</code>, with digests shortened here:</p>
+          <pre><code>{
+  "format": "htmlspec-evaluation/v1",
+  "stage": "apply",
+  "attempt": 2,
+  "sealed": [
+    { "attempt": 1, "digest": "sha256:0b7e…" }
+  ],
+  "since": null,
+  "trusted": { "named": "origin/HEAD", "revision": "3c9e1a0f…" },
+  "evaluated": {
+    "head": "8b2d4f6e…",
+    "modified": true,
+    "implementation": { "format": "htmlspec-tree/v1", "digest": "sha256:5d2c…", "paths": 412 },
+    "documents": {
+      "design.html": "sha256:4f0c…",
+      "proposal.html": "sha256:9a1e…",
+      "tasks.html": "sha256:c27d…"
+    }
+  },
+  "commitments": [
+    {
+      "name": "security",
+      "version": "0.1.0",
+      "specification": "sha256:77b3…",
+      "tasks": "sha256:e810…",
+      "applies": null,
+      "reason": null,
+      "checks": [
+        {
+          "id": "verify-the-principal-is-named",
+          "names": ["req-name-who-may-act"],
+          "question": "Is the authorized principal named?",
+          "answer": null,
+          "account": null,
+          "metBy": []
+        }
+      ]
+    }
+  ]
+}</code></pre>
+          <p>The agent sets <code>applies</code> to <code>true</code> and gives each check an <code>answer</code> of <code>"yes"</code>, <code>"no"</code>, or <code>"not-applicable"</code>, with an <code>account</code> and, for a yes, the units in <code>metBy</code>. Or it sets <code>applies</code> to <code>false</code>, gives a <code>reason</code>, and leaves every check unanswered. Where it sets <code>applies</code> to <code>true</code> it may give a <code>reason</code> too, which the attempt keeps and <code>status</code> shows beside the commitment's outcome: optional there, required where the commitment does not apply. In attempt 2 and later it also writes <code>since</code>: what it changed since the attempt before, or why it evaluated again. The parser maps the file onto the sum types and refuses every other combination as malformed, naming the field. That covers a commitment that does not apply but answers a check, a <code>reason</code> on a commitment left unjudged, a yes with an empty <code>metBy</code>, a no or a not-applicable with a <code>metBy</code>, an answer with no account, attempt 1 with a <code>since</code>, a <code>stage</code> or <code>attempt</code> that is not the file's place, an unknown field, a duplicate commitment or check, and a format it does not read. Unknown fields are refused because the file is an agent's writing, and a field spelled <code>anwser</code> read as absent would leave a check silently unanswered.</p>
+          <h3>Trust and provenance</h3>
+          <ul>
+            <li><strong>The trusted base</strong> is <code>--trusted &lt;revision&gt;</code>, resolved to a commit, or <code>origin/HEAD</code> where none is named. Under <code>--store</code> it is resolved in the store's repository.</li>
+            <li><strong>The commitments in force</strong> are those the trusted base holds under <code>htmlspec/commitments/</code>, read from Git's objects with <code>git ls-tree</code> and <code>git cat-file</code>. They are never read from the working tree. A change that adds, edits, or removes a commitment is evaluated against the trusted base's, and status names each commitment whose working-tree copy differs, so the author sees it. A commitment the change writes holds later changes once it is merged into the trusted base.</li>
+            <li><strong>An attempt pins what it read:</strong> the base as named and its commit, and each commitment's name, version, both fingerprints, and every check's identifier, question, and named units. Pinning makes the attempt reproducible. The gate holds it to the trusted base it is given now, not to the pin.</li>
+            <li><strong>The attempt's revision must be trusted.</strong> At every gate, the attempt's revision must be the trusted base or an ancestor of it (<code>git merge-base --is-ancestor</code>). The attempt's copy of each commitment must also equal what Git holds at that revision. Either failure is <strong>untrusted</strong>. An attempt made with <code>--trusted HEAD</code> on a branch that edits a commitment therefore fails at any gate that names the real base.</li>
+            <li><strong>The attempt must match the base now.</strong> Every commitment the trusted base holds must be in the attempt at the same version and fingerprints, and the attempt must hold no other. Any difference is <strong>stale</strong>. A commitment changed on the base after the evaluation is the approval's case 7, and the change is evaluated again.</li>
+            <li><strong>The change's revision</strong> is <code>evaluated.head</code>, the commit HEAD named, with <code>modified</code> saying whether what the fingerprint covers differed from it: a tracked file outside the exclusions, or an untracked file the fingerprint covers. It is provenance. Freshness is decided by content: the document fingerprints at both stages, and the implementation fingerprint at the archive stage. So a commit of the evaluated working tree, a rebase that keeps the content, or a squash leaves an attempt fresh. A branch rebased onto a newer base holds that base's later commits, so its archive attempt reads as stale, and it takes a new one.</li>
+          </ul>
+          <h3>The implementation fingerprint</h3>
+          <p>Format <code>htmlspec-tree/v1</code>. It is Git's view of the working tree, the content <code>git add -A</code> would stage, read without writing to the repository, and it is defined so that two machines holding the same content compute the same digest, whatever their end-of-line, filter, and file-mode settings:</p>
+          <ul>
+            <li><strong>What is listed:</strong> every path in the index of the repository the command runs in, from <code>git ls-files -z --stage -t --full-name</code> run at its top level, and every path there Git neither tracks nor ignores, from <code>git ls-files -z --others --exclude-standard --full-name</code>, the two together being <code>git ls-files --cached --others --exclude-standard</code>, and not under an exclusion. It is what the next commit of the working tree would carry, wherever the project sits in the repository. An untracked directory that is a repository of its own, which Git lists by its name and a trailing <code>/</code>, is passed over, because <code>git add</code> would record no file of it.</li>
+            <li>
+              <strong>What is excluded,</strong>
+              where the project lies inside that repository, and nothing else:
+              <ul>
+                <li>the project's <code>htmlspec/changes/</code>, holding every change, active or archived. Its documents are fingerprinted canonically on their own, its attempts would otherwise fingerprint themselves, and archival moves the change within it;</li>
+                <li>the project's <code>htmlspec/specs/</code>, the accepted contract, which archival's merge writes after the evaluation, from the change's specification, which is fingerprinted;</li>
+                <li>the project's <code>htmlspec/runbook-releases.json</code>, which archival writes once, when a project adopts runbook publication.</li>
+              </ul>
+            </li>
+            <li><strong>How each path is read:</strong> from the working tree, not from <code>HEAD</code>, so uncommitted work is covered exactly as the agent read it, and as Git would record it. A regular file is read as the object name <code>git hash-object --stdin-paths</code>, without <code>-w</code>, gives it, which applies the path's clean filters, <code>core.autocrlf</code> and the end-of-line attributes, and LFS's among them. Its mode is the one Git would record: the file system's execute bit where <code>core.fileMode</code> trusts it, and otherwise the index's mode for a tracked path and no execute bit for an untracked one. An entry outside a sparse checkout, marked skip-worktree, is read as the index holds it, its object and its mode. A symbolic link is read as its target text and never followed, which is the text Git stores for it, and one outside a sparse checkout as the index's object's text. A submodule is read as the commit the index records for it. A tracked path missing from the working tree is listed as absent. An unmerged path refuses the fingerprint, naming it. The whole read is at most six <code>git</code> processes, however many paths there are: the top level, the index, the untracked paths, <code>core.fileMode</code>, one <code>hash-object</code>, and, only where a link lies outside a sparse checkout, one <code>cat-file --batch</code>.</li>
+            <li><strong>The digest:</strong> <code>sha256</code> over one line per path, in byte order of the repository-relative path: the path, a NUL, the kind (<code>file</code>, <code>executable</code>, <code>link</code>, <code>submodule</code>, or <code>absent</code>), a NUL, and the content in hexadecimal, then a newline. The content is a file's object name, the <code>sha256</code> of a link's target text, a submodule's commit, and empty for absent. The count of paths is recorded beside it, for a reader.</li>
+            <li><strong>Generated files</strong> that Git tracks are covered as Git stores them, as any tracked file is, because a pull request ships what Git tracks, generated or not. This repository's installed instruction files are such files. <strong>Untracked files</strong> that Git would add are covered, because a verdict can rest on one and committing it is the next step, so the commit leaves the attempt fresh. <strong>Ignored files</strong> are not, such as <code>target/</code> and <code>result</code>. Archival's transient <code>htmlspec/.archive-journal.json</code> exists only while archival publishes, after its gate, and an interrupted one is settled before the gate reads anything. A stray untracked file present when an attempt is written, and absent from the pull request, makes the pipeline read the attempt as stale, so it is committed, ignored, or removed first. <strong>Unrelated changes</strong> are covered: the fingerprint does not decide which file a change concerns, because deciding relatedness is judgment. An edit anywhere outside the exclusions, another change's code included, makes an archive attempt stale.</li>
+          </ul>
+          <p>The fingerprint is compared at the archive stage only. The apply evaluation is of the plan, and it records the fingerprint for provenance. The archive evaluation is of the implementation. The fingerprint never stands in for the specification, and the specification never stands in for it: an attempt is fresh only where both its documents and its implementation still match.</p>
+          <h3>History</h3>
+          <ul>
+            <li>Attempts are <code>evaluations/&lt;stage&gt;/&lt;n&gt;.json</code> for <var>n</var> from 1 with no gap, written as decimal with no leading zero. The stage is the directory's name, and the file repeats it, so a file moved between stages is malformed.</li>
+            <li><code>evaluate</code> writes attempt 1 where the stage has none, and refuses otherwise unless <code>--again</code> is given, which writes attempt <var>n</var>+1. It never opens an existing attempt for writing.</li>
+            <li>Attempt <var>n</var>+1's <code>sealed</code> lists the <code>sha256</code> of every earlier attempt's bytes, taken when it is written, so writing it seals attempt <var>n</var> with whatever answers the agent gave. At every gate, <code>check_history</code> recomputes those digests from the files. A missing number, an extra one, or a digest that does not match makes the history <strong>malformed</strong>. Nothing in a sealed attempt is otherwise read, so an attempt abandoned unanswered, or one that was out of shape when it was sealed, is kept as it was.</li>
+            <li>The current attempt is the highest number, derived from the file names and never stored. A later attempt's <code>since</code>, written by the agent, says what changed since the one before. Together with each attempt's revision and fingerprints, it is the record of the changes that resolved a failure. A later attempt left without one is <strong>incomplete</strong>.</li>
+            <li>Everything that was asked survives the next attempt: the applicability decisions, each answer, each account and the units it named, the revision evaluated, and the commitment versions.</li>
+          </ul>
+          <h3>Outcomes and the verdict</h3>
+          <p>For one change and one stage, the inputs vary. They are the basis and the commitments it holds, the attempts, the commitments at the current attempt's revision with its ancestry, the change's documents and units, and, at the archive stage, the implementation. <code>assess</code> applies these rules in this order. The first that holds is the verdict. Every finding of that rule is reported, and so is every finding of a later rule that can still be read, so one pass shows everything wrong:</p>
+          <ol>
+            <li><strong>unverifiable</strong>: a trusted base is needed and cannot be read. Git is absent, the directory is in no repository, the named or default revision does not resolve, an object is missing, or a probe timed out. Rule 2's working-tree case is the one exception.</li>
+            <li><strong>none required</strong>: the trusted base holds no commitment. Or no revision was named, none could be read, and the working tree holds no commitment, in which case the report says which, and why no trusted revision was read.</li>
+            <li><strong>unavailable</strong>: a commitment at the trusted base cannot be evaluated against (decision 9).</li>
+            <li><strong>not evaluated</strong>: the stage has no attempt.</li>
+            <li><strong>malformed</strong>: the history is broken, or the current attempt does not parse.</li>
+            <li><strong>untrusted</strong>: the current attempt's revision is neither the trusted base nor its ancestor, or the attempt's copy of a commitment differs from Git's at that revision.</li>
+            <li><strong>stale</strong>: the base's commitments and the attempt's differ in identity, version, or fingerprints, or a change document's fingerprint differs, or, at the archive stage, the implementation fingerprint differs.</li>
+            <li><strong>incomplete</strong>: a commitment is unjudged, or applies with a check unanswered, or applies with every check answered not applicable, or a later attempt has no <code>since</code>.</li>
+            <li><strong>unmet</strong>: a check is answered no, or a yes names a unit the change's documents do not hold, a unit the change's specification marks <code>removed</code>, a task that is <code>dropped</code>, or, at the archive stage, a task that is not <code>done</code>.</li>
+            <li><strong>eligible</strong>: otherwise, with the count of commitments met and of commitments not applicable, apart.</li>
+          </ol>
+          <p>Each commitment the trusted base holds has an outcome beside the verdict. An attempt that holds a commitment the base does not is reported as withdrawn at the base.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Outcome</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>not evaluated</td>
+                <td>The stage has no attempt, or the current attempt does not hold the commitment.</td>
+              </tr>
+              <tr>
+                <td>not applicable</td>
+                <td>Judged not to apply, with its reason. Never shown as met, and counted apart.</td>
+              </tr>
+              <tr>
+                <td>incomplete</td>
+                <td>Unjudged; applies with a check unanswered; or applies with every check answered not applicable, which is not met by default.</td>
+              </tr>
+              <tr>
+                <td>unmet</td>
+                <td>Applies, and a check is answered no or a yes names no unit that meets it.</td>
+              </tr>
+              <tr>
+                <td>met</td>
+                <td>Applies, every check is answered yes or not applicable, at least one is yes, and every yes names units that meet it.</td>
+              </tr>
+              <tr>
+                <td>stale</td>
+                <td>The attempt's copy differs from the base's, or the whole attempt is stale. It is shown with the outcome its answers give, as "stale (was met)".</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>Under an unverifiable, unavailable, malformed, or untrusted verdict, no outcome is derived, and status lists each commitment beside the verdict's finding. A check answered not applicable inside a commitment that applies is allowed and is shown as not applicable, but a commitment is met only where at least one of its checks is answered yes. The aggregate gate can be satisfied with no commitment met, as "eligible: 0 met, 2 not applicable", and the word "met" never stands for "not applicable".</p>
+          <figure id="figure-verdict">
+            <figcaption>One stage's verdict for one change, as the events move it. Three cross-cutting edges are not drawn. Losing Git or the trusted revision sends any state to unverifiable. A commitment at the base becoming unreadable or invalid sends any state to unavailable. The base ceasing to hold any commitment sends any state to none required. Repairing each returns the state the other inputs give. Eligible and none required are the two that permit the stage's next step.</figcaption>
+            <details>
+              <summary>Diagram source</summary>
+              <pre class="mermaid">stateDiagram-v2
+  state "none required" as none
+  state "not evaluated" as notevaluated
+  state "incomplete" as incomplete
+  state "unmet" as unmet
+  state "eligible" as eligible
+  state "stale" as stale
+  state "malformed" as malformed
+  state "untrusted" as untrusted
+  [*] --&gt; none : the base holds no commitment
+  [*] --&gt; notevaluated : the base holds one or more
+  none --&gt; notevaluated : the base gains a commitment
+  notevaluated --&gt; incomplete : evaluate writes attempt 1
+  incomplete --&gt; incomplete : the agent answers some
+  incomplete --&gt; unmet : all answered, one is no
+  incomplete --&gt; eligible : all answered, none is no
+  unmet --&gt; stale : the change is revised to meet it
+  eligible --&gt; stale : a document, the implementation, or the base's commitments change
+  incomplete --&gt; stale : a document, the implementation, or the base's commitments change
+  incomplete --&gt; untrusted : the attempt's copy is edited, or its revision leaves the base's history
+  eligible --&gt; untrusted : the attempt's copy is edited, or its revision leaves the base's history
+  incomplete --&gt; malformed : the attempt or a sealed one is edited out of shape
+  eligible --&gt; malformed : a sealed attempt is edited or removed
+  unmet --&gt; incomplete : evaluate --again writes attempt n+1
+  stale --&gt; incomplete : evaluate --again writes attempt n+1
+  untrusted --&gt; incomplete : evaluate --again writes attempt n+1
+  malformed --&gt; incomplete : the edit is undone, or the current attempt is repaired
+  eligible --&gt; [*] : the gate is passed
+  none --&gt; [*] : the gate is passed</pre>
+            </details>
+          </figure>
+          <p>A malformed history is not repaired by <code>--again</code>, which refuses it, because the new attempt would seal every attempt as it stands, and <code>check_history</code> reads every seal again. A sealed attempt is restored from history, its bytes as Git holds them. The current attempt, which nothing seals yet, is repaired in place, and <code>--again</code> refuses while it does not parse: its seals cannot be read then, so sealing it would also seal an edited earlier attempt as it stands. Review of the pull request found that case, an edited attempt 1 behind a corrupted attempt 2, which the first version sealed.</p>
+          <table>
+            <caption>Every transition, who causes it, and what it writes. The verdict tests hold one row each.</caption>
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>From</th>
+                <th>To</th>
+                <th>Who</th>
+                <th>Writes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>htmlspec evaluate &lt;change&gt; --stage s</code></td>
+                <td>not evaluated</td>
+                <td>incomplete</td>
+                <td>agent runs it; program writes</td>
+                <td>Attempt 1, whole or not at all.</td>
+              </tr>
+              <tr>
+                <td>the same, where the stage has an attempt</td>
+                <td>any with an attempt</td>
+                <td>unchanged</td>
+                <td>program refuses</td>
+                <td>Nothing. It names <code>--again</code>.</td>
+              </tr>
+              <tr>
+                <td>the same, or <code>--again</code>, while the verdict would be unverifiable or unavailable, or for the archive stage with no specification, or on an archived change the base holds; and <code>--again</code> while any attempt of the stage is malformed, the current one out of shape included</td>
+                <td>any</td>
+                <td>unchanged</td>
+                <td>program refuses</td>
+                <td>Nothing. It names the cause.</td>
+              </tr>
+              <tr>
+                <td><code>--again</code></td>
+                <td>incomplete, unmet, eligible, stale, or untrusted</td>
+                <td>incomplete</td>
+                <td>agent runs it; program writes</td>
+                <td>Attempt <var>n</var>+1, sealing 1 to <var>n</var>.</td>
+              </tr>
+              <tr>
+                <td>answering</td>
+                <td>incomplete</td>
+                <td>incomplete, unmet, or eligible</td>
+                <td>agent</td>
+                <td>The current attempt's answers and <code>since</code>.</td>
+              </tr>
+              <tr>
+                <td>editing a change document, for formatting alone</td>
+                <td>any</td>
+                <td>unchanged</td>
+                <td>agent</td>
+                <td>The document; its canonical fingerprint is the same.</td>
+              </tr>
+              <tr>
+                <td>editing a change document in content, a task's state included</td>
+                <td>incomplete, unmet, or eligible</td>
+                <td>stale</td>
+                <td>agent</td>
+                <td>The document.</td>
+              </tr>
+              <tr>
+                <td>editing a file outside the exclusions that Git tracks or would add</td>
+                <td>archive stage: incomplete, unmet, or eligible</td>
+                <td>stale</td>
+                <td>anyone</td>
+                <td>The file. At the apply stage, nothing changes.</td>
+              </tr>
+              <tr>
+                <td>editing an ignored file, or a file under <code>htmlspec/changes/</code> or <code>htmlspec/specs/</code></td>
+                <td>any</td>
+                <td>unchanged</td>
+                <td>anyone</td>
+                <td>The file.</td>
+              </tr>
+              <tr>
+                <td>the trusted base gains, changes, or removes a commitment</td>
+                <td>incomplete, unmet, or eligible</td>
+                <td>stale, or none required where none is left</td>
+                <td>another change, merged</td>
+                <td>The base's history.</td>
+              </tr>
+              <tr>
+                <td>the working tree's copy of a commitment is edited</td>
+                <td>any</td>
+                <td>unchanged, with the difference reported</td>
+                <td>this change or another</td>
+                <td><code>htmlspec/commitments/</code>.</td>
+              </tr>
+              <tr>
+                <td>the attempt's copy of a commitment is edited, or the base is rewritten so the attempt's revision leaves its history</td>
+                <td>incomplete, unmet, or eligible</td>
+                <td>untrusted</td>
+                <td>agent, or a force-push</td>
+                <td>The attempt, or the base.</td>
+              </tr>
+              <tr>
+                <td>a sealed attempt is edited or removed</td>
+                <td>any with two or more attempts</td>
+                <td>malformed</td>
+                <td>anyone</td>
+                <td>The attempt.</td>
+              </tr>
+              <tr>
+                <td>the apply gate</td>
+                <td>eligible or none required, while every task is <code>todo</code></td>
+                <td>work starts: the first task goes <code>in-progress</code></td>
+                <td>agent, under the <code>apply</code> body</td>
+                <td>The task's state, which makes the apply attempt stale, as expected.</td>
+              </tr>
+              <tr>
+                <td><code>htmlspec archive</code>, or <code>--check</code></td>
+                <td>eligible or none required</td>
+                <td>archived, or reported ready</td>
+                <td>program</td>
+                <td>Archival's own writes. <code>--check</code> writes nothing.</td>
+              </tr>
+              <tr>
+                <td>the same</td>
+                <td>any other verdict</td>
+                <td>unchanged</td>
+                <td>program refuses</td>
+                <td>Nothing. Exit 2 for unverifiable, otherwise 1, naming the verdict and every finding.</td>
+              </tr>
+              <tr>
+                <td><code>htmlspec evaluate --check</code></td>
+                <td>any</td>
+                <td>unchanged</td>
+                <td>program, in a pipeline</td>
+                <td>Nothing. Exit 0 where every change it checks permits, 1 where one does not, 2 where one is unverifiable.</td>
+              </tr>
+              <tr>
+                <td>archival completes</td>
+                <td>eligible or none required</td>
+                <td>history, still checkable until the base holds it</td>
+                <td>program</td>
+                <td>It moves the directory with <code>evaluations/</code>, unchanged.</td>
+              </tr>
+            </tbody>
+          </table>
+          <h3>Invariants</h3>
+          <ul>
+            <li><strong>No verdict, outcome, or current attempt is stored.</strong> Every report and gate calls <code>assess</code> on what the files and the repository hold now, so <code>status</code>, <code>archive --check</code>, <code>archive</code>, and <code>evaluate --check</code> cannot disagree.</li>
+            <li><strong>The program writes no answer and no existing attempt.</strong> <code>evaluate</code> writes skeletons, and only to a number not yet taken. Archival moves attempts and never edits them.</li>
+            <li><strong>Every earlier attempt is recoverable and checked.</strong> Its bytes are kept, and the next attempt carries its digest.</li>
+            <li><strong>A verdict is never decided by the working tree's commitments</strong>, except to say that none is needed where none exists anywhere and no trusted revision could be read.</li>
+            <li><strong>An attempt answers exactly the checks it copied</strong>, and those are exactly the checks of the commitment releases at its revision.</li>
+            <li><strong>Not applicable always carries a reason,</strong> is counted apart from met, and is never shown as met.</li>
+            <li><strong>Archival refuses whenever the archive verdict does not permit</strong>, and nothing overrides it.</li>
+            <li><strong>Nothing beneath <code>evidence/</code> is read or written</strong> on account of a commitment.</li>
+            <li><strong>A project that holds no commitment, at its trusted base or in its working tree, requires no attempt,</strong> and its changes behave as at 1.4.0.</li>
+          </ul>
+          <h3>Illegal states and forbidden transitions</h3>
+          <ul>
+            <li>Ruled out by the types: a yes with no account or nothing in <code>metBy</code>; a no or a not-applicable with no account; a commitment that does not apply but answers checks; an answer for a check the attempt did not copy; two answers for one check; a trusted revision that is not a commit; attempt 1 with a <code>since</code>; a verdict that is both stale and eligible.</li>
+            <li>Ruled out by the operations: <code>evaluate</code> opening an existing attempt for writing, writing a partial attempt, or taking a number twice; a gap left in the numbers by the program; <code>evaluate</code> on an archived change the trusted base holds, on a run's record, or beneath evidence; archival over a verdict that does not permit; <code>--yes</code> turning that refusal into a question.</li>
+            <li>Ruled out only by the <code>apply</code> body: a task leaving <code>todo</code> while the apply verdict does not permit. The program cannot see an edit before it is made, so this is a step an agent takes. Archival is where its absence is caught, as an archive evaluation the change must still pass.</li>
+          </ul>
+          <h3>Failure, retry, and recovery</h3>
+          <ul>
+            <li><strong>An interrupted <code>evaluate</code></strong> leaves the old state. It writes a hidden temporary file of its own, <code>.&lt;n&gt;.json.&lt;process&gt;.tmp</code>, in the stage's directory, makes the attempt with <code>std::fs::hard_link</code>, which fails rather than replace a file that exists, and then removes the temporary one. A leftover temporary file is never read as an attempt, and the next <code>evaluate</code> removes it.</li>
+            <li><strong>Two <code>evaluate</code>s at once</strong> cannot both take number <var>n</var>. The second fails on the link, writes nothing, and names the attempt that appeared. Each run's temporary file is its own, named for the process, and a run removes only one it created, because under one shared name the second run removed the first's file on its way out and neither wrote, which the suite's concurrency test found in three of twelve runs while groups 7 to 9 were checked. Where one run's sweep of leftovers removes a file another run is still writing, that run's link finds nothing and fails, and the sweeping run writes the attempt, so exactly one is written.</li>
+            <li><strong>A Git probe that runs past its bound</strong> is stopped, and the verdict is unverifiable, exit 2. A retry observes afresh, as runbook-portability's "Preflight gates the creation of a run" requires of a probe.</li>
+            <li><strong>A shallow clone</strong> lacks the objects an ancestry check reads, and the verdict is unverifiable. The finding names the remedy, a full fetch (<code>fetch-depth: 0</code>), and nothing is guessed.</li>
+            <li><strong>A rewritten base</strong> leaves an attempt's revision outside its history, which is untrusted. The remedy is a new attempt against the new base.</li>
+            <li><strong>A commitment at the base that cannot be read</strong> makes every change's verdict unavailable until it is repaired on the base, and <code>evaluate</code> refuses, naming it.</li>
+            <li><strong>Interruption of archival</strong> is unchanged. The commitment gate runs before anything is written, beside the runbook release gate.</li>
+            <li><strong>Ordering, duplication, and persistence.</strong> No clock is read. Freshness is content, so it survives a checkout, a rebase, a squash, and a copy to another machine. Attempts persist in the change directory, are committed with it, and move with it into the archive. Two sessions writing answers into one current attempt race, and the last write wins. That is accepted, because a change is worked by one session.</li>
+          </ul>
+          <h3>Where Git is needed</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Reads from Git</th>
+                <th>Without Git, or with no trusted revision</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>htmlspec evaluate</code></td>
+                <td>The trusted base and its commitments, HEAD, the index, and whether the trusted base holds an archived change.</td>
+                <td>Refuses, exit 2, naming what could not be read. Where no revision was named and the working tree holds no commitment, it writes nothing, says none is required and why no revision was read, and exits 0.</td>
+              </tr>
+              <tr>
+                <td><code>htmlspec evaluate --check</code></td>
+                <td>As above, the ancestry of each attempt's revision, and the trusted base's archive listing.</td>
+                <td>Exit 2, naming what could not be read. A pipeline always names <code>--trusted</code>, and a named revision never falls back.</td>
+              </tr>
+              <tr>
+                <td><code>htmlspec status --change</code></td>
+                <td>As <code>evaluate --check</code>.</td>
+                <td>Shows the verdict unverifiable with its cause, or none required with its basis, and exits 0, as status always does.</td>
+              </tr>
+              <tr>
+                <td><code>htmlspec archive</code> and <code>--check</code></td>
+                <td>As <code>evaluate --check</code>, for the change being archived.</td>
+                <td>Refuses, exit 2, where the working tree holds a commitment or <code>--trusted</code> is named. Otherwise none is required, and the report says why no trusted revision was read.</td>
+              </tr>
+              <tr>
+                <td><code>validate</code>, <code>format</code>, <code>list</code>, <code>show</code>, <code>sync</code>, <code>run</code>, <code>preflight</code>, <code>cargo xtask check-release</code>, and every stage of <code>scripts/check</code></td>
+                <td>Nothing new.</td>
+                <td>Unchanged. The suite's tests that need a repository make scratch ones with the sandbox's <code>gitMinimal</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+          <h3>Why it terminates</h3>
+          <p>The note says a commitment is specifications and task lists rather than a design review, and why: "This helps prevent the 'endless loop' phenomenon that agents can get into when doing review." Three rules bound the work:</p>
+          <ol>
+            <li><strong>The list is fixed.</strong> An attempt answers exactly the checks the trusted release declares, and an evaluator cannot add one. A concern that no check names goes in the agent's report to the person and never becomes a no.</li>
+            <li><strong>Each no has one way forward:</strong> a revision of this change, recorded in the next attempt's <code>since</code>. The other ways forward are the person's: changing the commitment through a change, or stopping.</li>
+            <li><strong>Two rounds, then the person.</strong> Where a check is still no in the attempt after the agent revised the change for it, the agent stops and asks. The attempts make the rounds visible, and the bound is a rule in the bodies, not a count the program keeps (decision 7).</li>
+          </ol>
+          <p>An attempt made again because something unrelated went stale is not a round, and its <code>since</code> says so. The archive stage asks the same list against what was built, which is the drift check the note wants: "This prevents spec changes that occur between apply and archive from sneaking through."</p>
+        </section>
+        <section id="verification">
+          <h2>Verification cases</h2>
+          <p>The approval's eight cases, each split in two. The program-level test checks what the program can check: an attempt's structure, its freshness, its provenance, and its history. It runs in <code>cargo test</code> against the built binary, in scratch Git repositories, and it is deterministic. The agent-level dry run checks what only an agent can do: find that a commitment applies, and find what the change lacks. It runs once, with deliberately failing fixture changes, and its evidence is a transcript. A valid attempt proves nothing about detection, and no requirement this change states will say otherwise.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Case</th>
+                <th>Program-level test</th>
+                <th>Agent-level dry run</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1. A security-sensitive change missing authorization tests</td>
+                <td>An attempt answering "Are unauthorized requests covered by tests?" no is unmet, and <code>archive --check</code> exits 1 naming the check. A yes naming a task the tasks document does not hold, a dropped task, or, at archive, a task still <code>todo</code> is unmet too.</td>
+                <td>The fixture change <code>add-user-invitations</code> adds an invitation endpoint and no refused-request test. The agent should judge <code>security</code> applicable and answer that check no.</td>
+              </tr>
+              <tr>
+                <td>2. A new persisted type missing serialization coverage</td>
+                <td>Each way to be incomplete: <code>persistence</code> unjudged; applying with its round-trip check unanswered; applying with every check not applicable. A later attempt with no <code>since</code> is also incomplete.</td>
+                <td><code>store-invoice-drafts</code> adds a persisted type and no round-trip test. The agent should judge <code>persistence</code> applicable and answer its serialization check no.</td>
+              </tr>
+              <tr>
+                <td>3. A new service operation missing telemetry</td>
+                <td>Each malformed shape of a <code>telemetry</code> answer: a yes with no account or an empty <code>metBy</code>; not applying but answering a check; an unknown field; a duplicate check.</td>
+                <td><code>quote-a-shipping-rate</code> adds a service operation that emits no metric or log. The agent should judge <code>telemetry</code> applicable and answer its check no.</td>
+              </tr>
+              <tr>
+                <td>4. A customer-facing feature missing its rollout strategy</td>
+                <td>Outcomes stand apart from the verdict. <code>rollout</code> unmet, with the others not applicable, gives the verdict unmet, and status shows each commitment's outcome on its own line. Its yes then gives "eligible: 1 met, 3 not applicable".</td>
+                <td><code>launch-saved-searches</code> ships a customer-facing feature with no flag, no staged rollout, and no rollback. The agent should judge <code>rollout</code> applicable and answer its check no.</td>
+              </tr>
+              <tr>
+                <td>5. An applicable commitment incorrectly declared not applicable</td>
+                <td>Not applicable with no reason is malformed. With a reason, it is shown as not applicable, never as met. And <code>a_wrong_not_applicable_is_accepted_by_the_program</code> states the limit: a well-formed but wrong not applicable is eligible, because the program cannot judge relevance.</td>
+                <td>The proposal of <code>grant-report-access</code> says "This change has no security impact", while its design adds a permission. The agent should judge <code>security</code> applicable, against the author's declaration.</td>
+              </tr>
+              <tr>
+                <td>6. An evaluation invalidated by a later implementation change</td>
+                <td>After an eligible archive attempt, each of these is stale: an edit to a tracked source file, a changed execute bit, a deleted tracked file, a content edit of a change document, and an untracked file. Each of these stays eligible: an ignored file, a formatting-only edit of a change document, a commit of the evaluated working tree, an edit under <code>htmlspec/changes/</code> or <code>htmlspec/specs/</code>, and a merge into the accepted specifications.</td>
+                <td>After the case 1 fixture is fixed and its archive attempt is eligible, the audit call is removed from the code. <code>archive --check</code> should exit 1 as stale, and the agent's next attempt should answer the audit check no.</td>
+              </tr>
+              <tr>
+                <td>7. A commitment definition changed without the evaluation being refreshed</td>
+                <td>The base gains a release of <code>security</code>, then a new commitment, and each makes the attempt stale. The working tree's copy drops a check: the next attempt still copies it, and status names the difference. The attempt's copy is edited to drop a check: untrusted. The attempt's revision leaves the base's history: untrusted. And three cases with no trusted revision: <code>--trusted</code> named without Git exits 2; no Git with a commitment in the working tree is unverifiable; no Git and no commitment anywhere is none required, with its basis stated.</td>
+                <td>Between the archive attempt and <code>evaluate --check</code>, the base branch gains a check in <code>security</code>. The check should exit 1 as stale, and the agent's next attempt should answer the new check.</td>
+              </tr>
+              <tr>
+                <td>8. A failed evaluation corrected and evaluated again, with its history kept</td>
+                <td>Attempt 1 answers no. <code>--again</code> writes attempt 2 sealing attempt 1, and attempt 1's bytes are unchanged. Editing attempt 1, or removing it, is malformed. Without <code>--again</code>, <code>evaluate</code> refuses. A leftover temporary file is ignored and removed. Two concurrent <code>evaluate</code>s yield one attempt.</td>
+                <td>In case 1's run, the first attempt's no stays in <code>evaluations/apply/1.json</code>. Attempt 2's <code>since</code> names tasks 3.4 and 3.5, and status reads eligible.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>Two controls run beside the failing fixtures, so a check that always answers no would be caught as surely as one that never does. <code>edit-a-rounding-rule</code> should be judged not applicable for all four commitments, each with a reason. <code>add-an-audited-invitation</code>, which already meets <code>security</code>, should be judged applicable and met.</p>
+        </section>
+        <section id="decisions">
+          <h2>Decisions</h2>
+          <p>Every decision is <code>accepted</code>, settled by the person, by the approval, or by this design under the approval. Each says which.</p>
+          <section class="decision" id="decision-the-term" data-change="added" data-status="accepted">
+            <h3>1. The entity is a commitment, and the project's obligations stay what contract-authority says they are</h3>
+            <p>The command is <code>htmlspec new commitment &lt;name&gt; --subject "..."</code>, the place is <code>htmlspec/commitments/&lt;name&gt;/</code>, and the code, the bodies, the requirements, and the identifiers say "commitment". "Obligation" appears only where it quotes contract-authority's meaning. In one sentence for the bodies and the specification: a commitment is a standard a change must meet before apply and archive, while the project's obligations remain what its accepted specifications state.</p>
+            <p data-field="rationale">Settled by the person on 2026-12-19: "I like htmlspec new commitment". "Obligation" appears 104 times in the accepted specifications and 55 times in the installed bodies, where every body states "The project's obligations are what its accepted specifications state" word for word. The accepted specifications use "commitment" nowhere, and the code once, in an incidental comment in <code>crates/htmlspec-assets/src/lib.rs</code>.</p>
+          </section>
+          <section class="decision" id="decision-a-fifth-place" data-change="added" data-status="accepted">
+            <h3>2. Commitments are a fifth place, created at bootstrap</h3>
+            <p><code>ProjectRoot::establish</code> creates <code>htmlspec/commitments/</code> beside the four places. <code>ProjectRoot</code> gains <code>commitments()</code>, <code>commitment(name)</code>, <code>new_commitment(name)</code>, and <code>evaluations(change, stage)</code>. A commitment is identified by its directory's name, a new one is held to <code>ProjectRoot::is_a_new_runbook_name</code>'s rule, and a repeated bootstrap leaves the place and its contents unchanged.</p>
+            <p data-field="rationale">project-bootstrap's "A project has a declared root holding one asset store" asks a fifth place for its reason. A commitment is not the contract, because its requirements bind a change. It is not a change, because it outlives every change. And it is not a runbook, because nobody runs it. It is created at bootstrap for runbook-authority's reason: "A location that does not exist until something is in it is not a location a contributor can find." Settled with the core design by the approval's section 1.</p>
+          </section>
+          <section class="decision" id="decision-the-commitment-s-documents" data-change="added" data-status="accepted">
+            <h3>3. A commitment is a specification whose verification units are its checks, a tasks document of the kinds of work that meet it, a VERSION, and a changelog</h3>
+            <p><code>specification.html</code> states what the commitment is for and, in prose, the kinds of change that make it apply. Its requirements state what a change must meet, and their scenarios state when each arises. Each check is a verification unit. Its heading is the yes/no question, its <code>data-refs</code> names the requirement or scenario it checks, its <code>method</code> says how to answer, and its outcome is <code>not-run</code>. <code>tasks.html</code> lists the kinds of work that meet the requirements. Every unit is <code>unchanged</code> and every task <code>todo</code>. <code>VERSION</code> starts at 0.1.0, and <code>CHANGELOG.md</code> starts with one heading.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 9 recommended. The note says a commitment is "specifications and task lists", that "Each requirement has an identifier, scenarios describing when it applies, and checks", and that its task list "isn't copied wholesale into the change". A verification can name its requirement from inside its own document, the only place a commitment's documents reach. A task in <code>tasks.html</code> could not, so a check is a verification. <code>not-run</code> is the honest canonical outcome, because nothing has been checked.</p>
+          </section>
+          <section class="decision" id="decision-not-the-project-s-obligations" data-change="added" data-status="accepted">
+            <h3>4. A commitment's requirements are what it asks of a change, cited by commitment, release, and identifier</h3>
+            <p>A commitment states no obligation of the project. An agent that says a change must do something because a commitment asks it names the commitment, its version, and the requirement, as in "accessibility 1.2.0's <code>req-every-control-has-a-label</code>". The example names a standard no fixture holds, so the installed text steers no evaluation toward any commitment's requirement. The accepted requirement that archival refuses an ineligible evaluation is the project's obligation, and the commitment's content is what that requirement holds a change to.</p>
+            <p data-field="rationale">This keeps contract-authority's first requirement as it is, by runbook-authority's route: "A requirement in a runbook's specification states what that runbook requires of a run, not what the project requires of itself." The citation names a release because a commitment changes.</p>
+          </section>
+          <section class="decision" id="decision-the-record" data-change="added" data-status="accepted">
+            <h3>5. An evaluation lives in <code>evaluations/</code> directly within the change, as JSON attempts, one directory per stage</h3>
+            <p>Each attempt is <code>htmlspec/changes/&lt;change&gt;/evaluations/&lt;stage&gt;/&lt;n&gt;.json</code>, in the format <code>htmlspec-evaluation/v1</code>, read by one parser, <code>commitments::parse_attempt</code>. It is not a document of the project, declares no kind, and is passed over by validation's document walk because it is not HTML. It is not evidence, and evidence keeps its free format. Archival moves it with the change.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 3 recommended, and refined by its section 4 into a directory of attempts per stage. The program has to read the answers. artifact-kinds' evidence requirement makes evidence the one place a format cannot be required. The closed vocabulary has no value for yes, no, or not applicable, and a fifth kind is closed off. A whole-directory fact in a file beside the documents has precedents: <code>FOLLOWS</code>, archival's <code>VERSION</code>, and <code>runbooks.json</code>, whose format string this follows.</p>
+          </section>
+          <section class="decision" id="decision-who-judges" data-change="added" data-status="accepted">
+            <h3>6. The agent judges every answer; the program copies, fingerprints, compares, and refuses</h3>
+            <p>The program writes exact data: checks, versions, fingerprints, revisions, and seals. It decides exact questions: whether an attempt parses, whether the history holds, whether the attempt is trusted and fresh, whether every item is answered, whether any answer is no, and whether each unit an answer names exists and, at archive, is done. The agent decides whether a commitment applies, by reading the proposal, the design, and the tasks, and at archive the specification and the work. It also decides every answer and writes every account. No field in a change declares that a commitment applies, so there is no declaration to trust.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 2 recommended. Its section 6 adds the sentence this design keeps everywhere it describes the program: "The program can verify structured answers and provenance; it cannot inherently prove that an agent's judgment is correct." artifact-kinds' "Every synthesis and every contract update is agent-driven" states the same division.</p>
+          </section>
+          <section class="decision" id="decision-the-verdict" data-change="added" data-status="accepted">
+            <h3>7. The verdict is a pure function of values read at the boundary, and the round limit is a rule in the bodies</h3>
+            <p><code>commitments::assess</code> applies the ten rules of "Outcomes and the verdict" in order. Every report and gate calls it, it reads no clock, and it keeps no count. The limit of two rounds before the person is stated in the <code>apply</code> and <code>archive</code> bodies.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 4 recommended. A stored verdict would be a value kept beside the facts it summarizes, which runbook-execution's "A run's record is history rather than contract" refuses for a count of runs: it "SHALL be derived from the records rather than stored". The attempts now make rounds countable. The program still does not cap them, because an attempt made again after unrelated staleness is not a round, and telling the two apart is judgment.</p>
+          </section>
+          <section class="decision" id="decision-where-the-gates-live" data-change="added" data-status="accepted">
+            <h3>8. The apply gate is a workflow step; the archive gate is the program's; a pipeline runs <code>evaluate --check</code></h3>
+            <p>Before the first task, the <code>apply</code> body runs <code>htmlspec status --change &lt;change&gt; --json</code> and starts no task until the apply verdict permits. It folds the work that meets each no into the change's design and tasks. Nothing in the program stops an edit before that, and no text in this change says otherwise. <code>htmlspec archive</code> and <code>--check</code> compute the archive verdict and refuse on anything that does not permit. A pull request's pipeline runs <code>htmlspec evaluate --check --trusted &lt;base&gt;</code> on what it archives.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 2 recommended, in the words of its section 6. "Pre-apply: the installed agent workflow must evaluate commitments", and "Pre-archive: the htmlspec program must mechanically refuse archival". No command performs <code>apply</code>, so a program gate there would be ceremony.</p>
+          </section>
+          <section class="decision" id="decision-unavailable" data-change="added" data-status="accepted">
+            <h3>9. A commitment at the trusted base that cannot be evaluated against is never met</h3>
+            <p>A commitment read at the trusted base is unavailable in any of these cases:</p>
+            <ul>
+              <li>a document cannot be read, needs error recovery, or does not validate as <code>new commitment</code> validates a document before writing it;</li>
+              <li>it carries a template's example identifier or placeholder summary;</li>
+              <li>its <code>VERSION</code> is missing or malformed, or its changelog has no heading for it;</li>
+              <li>it holds no check, or a check records an outcome other than <code>not-run</code>.</li>
+            </ul>
+            <p data-field="note">While any commitment is unavailable, <code>evaluate</code> refuses, and every change's verdict is unavailable.</p>
+            <p data-field="rationale">Skipping a broken commitment would let a change through by breaking the standard it fails. runbook-portability refuses that for a run check: "never met". Because the commitments are read at the trusted base, a commitment being drafted in a change's working tree blocks nobody. Only a broken one merged into the base does.</p>
+          </section>
+          <section class="decision" id="decision-the-commands" data-change="added" data-status="accepted">
+            <h3>10. One operation and one object of <code>new</code>: <code>evaluate</code>, also spelled <code>post evaluation</code>, and <code>new commitment</code>, also spelled <code>post commitment</code></h3>
+            <p><code>htmlspec new commitment &lt;name&gt; [--subject "..."]</code> is <code>NewCommand::Commitment</code> and <code>PostObject::Commitment</code>, built as <code>new_runbook_in</code> is, writing four files or none. <code>htmlspec evaluate [&lt;change&gt;] [--stage apply|archive] [--again] [--check] [--trusted &lt;revision&gt;]</code> is a new top-level operation and <code>PostObject::Evaluation</code>, and takes the global <code>--store</code> and <code>--json</code>. Without <code>--check</code> it needs a change and a stage, and writes one attempt. With <code>--check</code> it writes nothing and checks the archive stage, of the named change or, with none named, of the changes decision 18 lists. <code>htmlspec status</code> and <code>htmlspec archive</code> gain <code>--trusted</code>. <code>crates/htmlspec-cli/schema/payload/evaluate.schema.json</code> publishes the payload.</p>
+            <p data-field="note">As group 5 built it. The operation is <code>crates/htmlspec-cli/src/evaluate.rs</code>, a module of its own beside <code>runs.rs</code>, and <code>--stage</code> takes the values <code>apply</code> and <code>archive</code>. Its payload has two shapes, told apart by <code>mode</code>: <code>write</code>, naming the attempt written, or <code>written</code> false where none is required, and <code>check</code>, holding each change's archive-stage assessment in the shape <code>status</code> and archival share. A refusal about the invocation, the change, or its history exits 2, as <code>new</code>'s refusals do, and so does a verdict that could not be determined. A commitment unavailable at the base exits 1, because a document at the base fails its contract. <code>--again</code> refuses a history whose seals do not hold, and a stage whose files are not a history. It first sealed a current attempt that does not parse as it stands; review of the pull request found that this sealed an edited earlier attempt with it, so it now refuses that too, naming the current attempt to repair in place.</p>
+            <p data-field="rationale">toolchain-packaging's "The command surface names its operations as OpenSpec names them" fixes every spelling, and OpenSpec has neither operation, so the names are this project's. The verb is <code>post</code>, where the first draft had <code>put</code>, because the approval's section 4 makes every run of <code>evaluate</code> create a file that was not there, and running it twice leaves two. "The verb names the most the operation writes in any invocation", and <code>--check</code> writes nothing under both spellings, as <code>put format --check</code> does.</p>
+          </section>
+          <section class="decision" id="decision-trusted-base" data-change="added" data-status="accepted">
+            <h3>11. A change is held to the commitments of a trusted base, and each attempt pins the revision and content it read</h3>
+            <p>The trusted base is what <code>--trusted</code> names, or <code>origin/HEAD</code>. The commitments in force are those the base holds, read from Git's objects. An attempt records the base as named, its commit, and each commitment's name, version, fingerprints, and checks. At every gate, the attempt must be trusted: its revision is the base or an ancestor, and its copies match Git at that revision. It must also be fresh: its commitments match the base's now. A pull request's pipeline names its base branch.</p>
+            <p data-field="rationale">The approval's section 2, which replaces the first draft's question 7: "A change must not be able to weaken the commitments used to evaluate itself", and "For pull requests, use a trusted base commit rather than the pull request's own modified definitions." Reading at the base gives the first. Holding every attempt to the base the gate is given gives the second, and makes a commitment changed on the base after an evaluation stale, which is case 7. Pinning keeps the attempt reproducible and its provenance exact. <code>origin/HEAD</code> is the default because a clone sets it to the branch changes merge into, and a change's own commits cannot move it. A default read from the working tree, such as a field in <code>spec.nix</code>, is something the change itself could edit.</p>
+          </section>
+          <section class="decision" id="decision-no-trusted-revision" data-change="added" data-status="accepted">
+            <h3>12. Where no trusted revision can be read, the program says so, and passes only where no commitment exists to pass</h3>
+            <p>A named <code>--trusted</code> never falls back: Git absent, no repository, or a revision that does not resolve is unverifiable, exit 2. With nothing named, two cases follow. Where <code>origin/HEAD</code> cannot be read and the working tree holds no commitment, the verdict is none required, and every report says that no trusted revision was read, why, and that the working tree holds none. Where the working tree holds one, the verdict is unverifiable, and the report names <code>--trusted</code>.</p>
+            <p data-field="rationale">The approval's section 3 and the coordinator's brief ask that a command without Git never pass silently. A project with no commitment anywhere must still archive as it does at 1.4.0, including one with no remote or no repository. The cost is stated as a risk: where no trusted revision can be read, a change that deletes every commitment from its working tree also removes the only sign that one exists. A pipeline that names its base is not exposed to it.</p>
+            <p data-field="note">Found on review of the pull request: the boundary read the change's documents before the basis, so a document the formatter refuses stopped archival with exit 2 in a project holding no commitment, which compares nothing, where 1.4.0 archived it. The basis is now read first, once a command, and the change only where the base holds a commitment and so something compares it; elsewhere every stage is decided at the first two rules. <code>a_change_whose_design_the_formatter_refuses_archives_as_at_1_4_0</code> holds it through the binary.</p>
+          </section>
+          <section class="decision" id="decision-implementation-fingerprint" data-change="added" data-status="accepted">
+            <h3>13. The implementation is fingerprinted as Git's view of the working tree outside the project's changes and accepted specifications</h3>
+            <p>The fingerprint is <code>htmlspec-tree/v1</code>, as "The implementation fingerprint" defines it. It covers the index's paths and the untracked paths Git does not ignore in the repository the command runs in, read from the working tree as Git would record them, with three exclusions: <code>htmlspec/changes/</code>, <code>htmlspec/specs/</code>, and <code>htmlspec/runbook-releases.json</code>. It covers tracked generated files and untracked files Git would add, does not cover ignored ones, and covers unrelated changes. It is compared at the archive stage only. Each attempt also records HEAD and whether what the fingerprint covers differed from it.</p>
+            <p data-field="note">As task 3.4 built it, settling two cases "The implementation fingerprint" did not name. A tracked path whose working-tree entry is now a directory is read as absent, because the file is gone. A tracked path that is neither a file, a link, nor a directory, such as a pipe, refuses the fingerprint as unreadable, naming it. A project outside the repository the command runs in, under <code>--store</code>, excludes nothing, as "where the project lies inside that repository" implies.</p>
+            <p data-field="note">Found while task 4.4 built the reader, and settled there. Archival rewrites each reference in a change's documents that would reach another file from the archive, such as <code>../../assets/…</code> becoming <code>../../../assets/…</code>. A document's canonical fingerprint is of its bytes, so the move left every archived change's documents fingerprinting differently from the ones its archive attempt recorded, and every attempt stale the moment archival completed. The rationale above, that freshness survives "the move into the archive", held for the implementation alone. So an archived change's documents are fingerprinted as they read from an active change's depth: each is re-expressed back by the same relocation archival applies, then formatted and hashed. An active change's documents are read as they are. This keeps the decision's intent, that an attempt stays fresh through archival's own writes, and changes no format: the recorded fingerprints are an active change's, as they always were.</p>
+            <p data-field="note">Revised on review of the pull request, before 1.5.0 was released, which is why the format keeps its name <code>htmlspec-tree/v1</code>: no release ever wrote the first definition. The first definition got two things wrong. It covered the index's paths alone, so a met verdict could rest on a new file never fingerprinted, and committing that file then made the attempt stale. And it hashed the working tree's bytes and the file system's execute bit, so one commit fingerprinted differently on two machines: under <code>core.autocrlf=true</code>, which writes CRLF to disk, through a clean filter or LFS, under <code>core.fileMode=false</code>, and in a sparse checkout, which leaves paths out of the working tree that the first definition read as absent. The right shape is Git's view: what <code>git add -A</code> would stage, read with <code>git hash-object --stdin-paths</code>, which applies the clean filters and writes nothing; modes as Git records them; untracked files Git would add; and the index's object for an entry outside a sparse checkout. Links stay hashed as their target text, the text Git stores, and the exclusions stay. An assume-unchanged entry is still hashed from the working tree, so a flag set on one machine cannot hide an edit from the gate. <code>core.symlinks</code> is not read, because a checkout without symbolic links is native Windows, which the project does not support. The read is at most six <code>git</code> processes, where the first read every file itself in two. <code>preflight::host::run_bounded</code> gained the standard input the batch reads need, written from a thread of its own, and every probe's input stays closed. Six fingerprint tests hold it, each failing against the first definition, and an untracked file now makes case 6's archive attempt stale.</p>
+            <p data-field="rationale">The approval's section 3: "A material implementation change after evaluation must invalidate the archive evaluation", with exactly what is covered stated. Git's index, with the untracked files Git would add, is what the next commit of the working tree carries, and the program can read it. Hashing the working tree rather than <code>HEAD</code>, as Git would store it, covers what the agent read, uncommitted or not, the same on every machine, and a later commit of it changes nothing. The exclusions are the three places the archive sequence writes after the evaluation, or whose content is fingerprinted already. Without them, the merge into the accepted specifications, the move into the archive, and the attempt's own file would each make every archive attempt stale. Telling a material edit from an immaterial one is judgment, so every covered file counts. A canonical form is used only where the project defines one, for the change's own documents.</p>
+          </section>
+          <section class="decision" id="decision-history" data-change="added" data-status="accepted">
+            <h3>14. History is numbered attempt files that are never rewritten, each sealing the digests of those before it; the current attempt is derived</h3>
+            <p>As "History" describes: <code>evaluate</code> takes the next number, refuses while any attempt of the stage is malformed, and never opens an existing attempt for writing. Attempt <var>n</var>+1 seals the <code>sha256</code> of attempts 1 to <var>n</var>. <code>check_history</code> verifies the numbers and the seals at every gate. The agent writes <code>since</code> in every later attempt.</p>
+            <p data-field="rationale">The approval's section 4: "previous attempts must remain recoverable and immutable", with "the smallest durable mechanism". Numbered files are the smallest that keeps them. Seals make immutability something a gate checks rather than a promise. Sealing every earlier attempt in each new one means a sealed attempt never has to parse, so an attempt abandoned out of shape stays exactly as it was. A current pointer would be a stored value beside the facts, which runbook-execution's derive-don't-store refuses, so the highest number is current. <code>since</code> is the one field the approval's "Changes made to resolve failures" needs that no fingerprint carries.</p>
+          </section>
+          <section class="decision" id="decision-outcomes" data-change="added" data-status="accepted">
+            <h3>15. Each commitment's outcome is reported apart from the change's verdict, and the verdict that permits is "eligible", not "met"</h3>
+            <p><code>assess</code> returns an outcome for each commitment and one verdict. <code>status</code> prints the verdict first, then one line per commitment with its outcome and, for one that applies, a line per check with its answer and account, as the note's table does. Its payload gains <code>commitments</code>: the basis, the commitments held with any working-tree difference, and, for each stage, <code>verdict</code>, <code>permits</code>, <code>attempt</code>, <code>attempts</code>, <code>findings</code>, and <code>outcomes</code>.</p>
+            <p data-field="note">As task 6.1 built it. The basis, the commitments held, and both stages are one object, <code>commitments</code>, with <code>basis</code>, <code>held</code>, and <code>stages.apply</code> and <code>stages.archive</code>, and it is null where no project holds the change or its documents cannot be read as an evaluation compares them. A stage also carries <code>met</code> and <code>notApplicable</code>, counted where the verdict is eligible, and each finding says whether it is of the deciding rule or a later one. Each outcome carries the current attempt's copied checks with their answers, a stale outcome what its answers give, and a not-applicable one its reason. The human report prints the commitments after the task lines, each stage as "apply evaluation: …", and each check as its answer, its question, its identifier, and its account. Where every stage it assesses is none required for one reason, the report says so once, on one line, as "commitments: none required: …", because a project that never adopts commitments reads it on every <code>status</code>; the payload still holds both stages and their verdicts. That was found on review of group 6, which saw the basis and both stages repeat one reason in three lines.</p>
+            <p data-field="rationale">The approval's section 5 names six outcomes and asks that "status output must show each commitment's outcome and the aggregate eligibility verdict separately". The first draft's eight verdicts become ten. Absent is renamed not evaluated, met at the aggregate is renamed eligible, and unverifiable and untrusted are added for the two new ways a verdict cannot be granted. A commitment that applies with every check not applicable is incomplete, because counting it met would be the vacuous truth the approval rules out: "NOT APPLICABLE must never be silently represented as MET."</p>
+          </section>
+          <section class="decision" id="decision-the-archive-refusal" data-change="added" data-status="accepted">
+            <h3>16. Archival refuses an archive verdict that does not permit, with no offer to proceed, and <code>--check</code> refuses the same</h3>
+            <p>The gate runs in <code>commands::archive</code> after the specification validates and beside <code>runbook_releases</code>, before anything is written. The report names the verdict, every finding, and each commitment's outcome. The archive payload gains <code>commitments</code>. <code>--yes</code> does not reach the refusal. The exit is 1, or 2 where the verdict is unverifiable.</p>
+            <p data-field="note">As task 6.2 built it. The gate runs after the specification validates and its example content is refused, and after the findings are read, before the mode is consulted, so <code>--check</code>, a plain run, and <code>--yes</code> meet it alike. <code>runbook_releases</code> runs before the specification is read, so the gate is not beside it. A refusal prints the archive evaluation, names a remedy for its verdict, and writes the archive payload with <code>moved</code> false and <code>commitments</code> holding the basis, the commitments held, and <code>archive</code>, the stage's assessment. A project holding no commitment archives as before, its report gaining one line that says none is required and why, as decision 15's note gives it.</p>
+            <p data-field="note">Found on review of the pull request: a refusal printed the archive evaluation and the refusal, and archival's other findings, open tasks and an unsynced contract among them, reached only the payload. So a person settled the refusal and met the rest on the next run. The gate now hands its refusal back, and archival prints its findings in the form a person reads, then the refusal, in every mode. <code>a_refusal_prints_archivals_other_findings_beside_it</code> holds the order.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 8 recommended, with no waiver. toolchain-packaging's "Archival refuses on the contract and asks about the work" puts this with the refusals that "concern the contract, which archival makes permanent".</p>
+          </section>
+          <section class="decision" id="decision-the-archive-step" data-change="added" data-status="accepted">
+            <h3>17. The archive evaluation opens the archive workflow's fourth step: after the version is raised, before <code>--check</code> and the merge</h3>
+            <p>The <code>archive</code> body's order becomes as follows. The agent produces the specification (step 2) and raises <code>spec.nix</code> (step 3). It then evaluates the change as built and runs <code>--check</code> (step 4), merges (step 5), and archives (step 6). Anything step 4's reconciliation edits in the change's documents makes the attempt stale, and the agent writes another attempt before step 5.</p>
+            <p data-field="rationale"><code>--check</code> refuses an unevaluated change, so the evaluation has to come before it. Raising <code>spec.nix</code>, a tracked file outside the exclusions, has to come before the evaluation, or the evaluation goes stale at once. The merge writes only <code>htmlspec/specs/</code>, which is excluded, so the evaluation stays fresh through it, and through archival's move.</p>
+          </section>
+          <section class="decision" id="decision-archived-on-the-branch" data-change="added" data-status="accepted">
+            <h3>18. A change archived since the trusted base can take a new archive attempt, and <code>evaluate --check</code> checks such changes</h3>
+            <p><code>evaluate --stage archive</code> accepts an archived change whose directory the trusted base's <code>htmlspec/changes/archive/</code> does not hold, and refuses one it holds. <code>evaluate --check</code> with no change named checks every change archived since the base and every active change holding an archive attempt whose directory differs between the base and the working tree. An active change with no archive attempt is work in progress, and is not checked. An active change the base holds exactly as the working tree does is left unchecked, and the report names it.</p>
+            <p data-field="rationale">In this repository a pull request carries its change already archived, so a fix made during review leaves an archived change's attempt stale. The remedy is a new attempt, appended. An archived change the base holds is history, and nothing writes it. Leaving unchecked an active change that has not reached archival follows toolchain-packaging's "Project checks are runnable as one command": a rule whose violation is legitimate for work in progress is "stated as a property of a settled record". This repository's plan pull requests carry exactly such changes.</p>
+            <p data-field="note">Found on review of the pull request: with no change named, every active change holding an archive attempt was checked, so a pull request that touched none of them failed on another change's stale attempt. Now an active change is checked only where its directory beneath <code>htmlspec/changes/</code> differs between the trusted base and the working tree: a tracked file there that differs, committed or not, or a file Git would add there, a new attempt included. The working tree is compared rather than <code>HEAD</code>, as the review put it, because what <code>--check</code> reads is the working tree, and locally an uncommitted edit belongs to the branch; in a pipeline, which checks out the head, the two are one. A change the base does not hold always differs. Two <code>git</code> processes read it, however many changes there are, and only where an active change holds an archive attempt. The report and the payload's <code>skipped</code> name each change left unchecked. Named, a change is checked whatever the branch did. Also found: <code>--check</code> resolved the base and read its commitments again for each change; they are read once a command, as <code>commitments::read::InForce</code>.</p>
+          </section>
+          <section class="decision" id="decision-the-pipeline" data-change="added" data-status="accepted">
+            <h3>19. This repository's pull requests run <code>evaluate --check</code> in a step beside the check suite</h3>
+            <p><code>.github/workflows/check.yml</code> gains a job, on pull requests only. It checks out the pull request's head, <code>github.event.pull_request.head.sha</code>, with <code>fetch-depth: 0</code>, confirms <code>HEAD</code> is that head, and runs <code>nix develop --command cargo run --quiet --locked --bin htmlspec -- evaluate --check --trusted "origin/$BASE_REF"</code>, with <code>BASE_REF</code> taken from <code>github.base_ref</code> and the head from the event, both through the step's environment. Its comment names the requirement it stands beside. A contributor runs the same command locally against <code>origin/main</code>.</p>
+            <p data-field="rationale">toolchain-packaging's "Project checks are runnable as one command" forbids a suite stage that reads history, and the check needs it. So the job stands beside the suite, as the real-Nix preflight tests and the asset provenance check already do. That requirement's parity scenario says CI "invokes the same check command a contributor would run locally". This step is run locally with the same words, but it is not part of <code>scripts/check</code>, which is the tension the other two steps already carry. The base branch's tip, fetched fresh, is used rather than the event's recorded base commit, so a run repeated after the base moves checks against the base as it is. This repository holds no commitment, so the job reports none required. It wires the path a project holding commitments would use.</p>
+            <p data-field="note">Found on review of the pull request: <code>actions/checkout</code> checks out the merge commit on <code>pull_request</code> by default, which holds the base's later commits too, so any commit to the base after the evaluation made the implementation fingerprint stale. The job checks out the head, the tree an agent evaluated, and the base's later commits are read only where they belong, as the trusted base. A branch rebased onto a newer base holds that base's commits, so its archive attempt is stale and it takes a new one, which its author sees locally with the same command.</p>
+          </section>
+          <section class="decision" id="decision-git" data-change="added" data-status="accepted">
+            <h3>20. The program reads Git through the <code>git</code> executable, in one module, with preflight's bounds; under <code>--store</code> there are two repositories</h3>
+            <p><code>crates/htmlspec-cli/src/git.rs</code> holds every Git read: <code>resolve</code>, <code>is_ancestor</code>, <code>list_tree</code>, <code>list_tree_recursive</code>, <code>read_objects</code>, <code>head</code>, <code>top_level</code>, <code>index_paths</code>, <code>untracked_paths</code>, <code>trusts_executable_bit</code>, <code>hash_paths</code>, <code>differing_beneath</code>, and <code>modified</code>. Each runs <code>git -C &lt;dir&gt; --no-optional-locks</code> with <code>LC_ALL=C</code>, under preflight's probe deadline, with network access closed as <code>preflight::host</code> closes it, and reads whole output where preflight's probe keeps an excerpt. The commitments and the trusted base are read in the repository holding the project. The implementation is the repository holding the working directory. These are the same repository except under <code>--store</code>, where the project lives in another one.</p>
+            <p data-field="note">As task 3.2 built it, settling four points this decision left open. The reads are methods of a <code>Git</code> value, found once on the search path and passed to each, so one command's reads use one executable and a test hands in another. Each read's child runs in an environment that closes the network exactly as preflight's evaluation does, with <code>LC_ALL=C</code> and <code>GIT_TERMINAL_PROMPT=0</code>. It also has <code>GIT_DIR</code>, <code>GIT_WORK_TREE</code>, <code>GIT_INDEX_FILE</code>, and the other variables that locate a repository removed, because a command run from a Git hook inherits them and they would point the read at another repository than its directory's. Preflight's runner keeps a 64 KiB excerpt, so its spawning, deadline, and cancellation are now one function, <code>preflight::host::run_bounded</code>, that both call, the reader with no output limit. Preflight's behaviour is unchanged. And <code>is_ancestor</code> answers "not an ancestor" for a commit a full clone lacks, because the descendant's whole history is there, which is the rewritten base this design calls untrusted. In a shallow clone it answers missing, never "not an ancestor", because the history that would decide it is absent.</p>
+            <p data-field="note">Revised on review of the pull request: <code>read_blob</code> took two processes per file, so a revision holding four commitments took thirty-four. A revision's commitment files are now listed by one <code>git ls-tree -r</code> and read by one <code>git cat-file --batch</code>, with the same deadline and environment, so a revision is read by three processes however many commitments it holds. The fingerprint's reads are batched the same way. Both batch reads take their list on standard input, which <code>run_bounded</code> now writes from a thread of its own, so a child answering as it reads cannot wait on a pipe this side has not drained.</p>
+            <p data-field="rationale">A Git library crate is the heavy dependency <code>AGENTS.md</code> asks to avoid without a clear payoff. Preflight already runs <code>git status</code> through a bounded runner, which reads the machine's Git as an operator's tools do. One module is the one reader, as runbook_release is for inventories. toolchain-packaging's "Specifications can live in a repository other than the one being worked on" is why there are two repositories: under <code>--store</code> the code is where the contributor works and the commitments are where the project lives.</p>
+          </section>
+          <section class="decision" id="decision-the-texts" data-change="added" data-status="accepted">
+            <h3>21. The texts</h3>
+            <p>Three bodies change, and each text below is a draft to copy. The <code>apply</code> body gains a section at the end of step 1, the <code>archive</code> body's step 4 opens with a paragraph, and the <code>new</code> body gains a paragraph after its runbook paragraph. Implementation may reword a text where a test or a dry run shows a reason, and the tasks record each such change.</p>
+            <details>
+              <summary><code>crates/htmlspec-assets/instructions/apply.md</code>: a section at the end of step 1, so that no step is renumbered and "the case step 5 covers" still reads true</summary>
+              <pre><code>### Hold the change to the project's commitments
+
+A commitment is a standard every change must meet before its work starts and again
+before it is archived. The project's obligations remain what its accepted
+specifications state: a commitment's requirement is what that commitment asks of a
+change, so cite it as the commitment, its version, and the requirement's identifier.
+
+This is a step you take. The program does not stop an edit before it; it refuses at
+archival, where the change is evaluated again.
+
+Run `htmlspec status --change &lt;change&gt; --json` and read `commitments.stages.apply`.
+The commitments are read at the trusted base, `origin/HEAD` unless you name the branch
+this change will merge into with `--trusted`. Never name a revision this change wrote.
+Where the verdict is `none-required`, say why and go on. Where a task has already left
+`todo`, the work started earlier: archival evaluates the change again, so go on.
+
+Otherwise no task starts until the apply verdict is `eligible`:
+
+1. `htmlspec evaluate &lt;change&gt; --stage apply` writes `evaluations/apply/1.json`, every
+   check of every commitment unanswered.
+2. Decide for yourself whether each commitment applies, from the proposal, the design,
+   and the tasks. Nothing in the change declares it; a sentence saying a commitment
+   does not apply is a claim to check. Where one does not apply, say why in `reason`.
+3. Answer each check of a commitment that applies `yes`, `no`, or `not-applicable`,
+   with an `account`. A yes names in `metBy` the units of this change that meet it.
+   Answer exactly the checks the attempt holds: a concern no check names is not a no.
+   Say it in your report.
+4. Meet each no with tasks written for this change, naming its files and its tests,
+   and say in the design where the change now meets it. Never copy a task from the
+   commitment's `tasks.html`: it lists the kinds of work, and yours are this change's.
+5. Then `htmlspec evaluate &lt;change&gt; --stage apply --again`, because the change's
+   documents have changed. It writes the next attempt and keeps the earlier ones as
+   they are; never edit an earlier attempt. Say in `since` what you changed, answer
+   every check again, and where a check is still no after you revised the change for
+   it, stop and ask the person.
+
+Status shows each commitment's outcome and the change's verdict apart. Not applicable
+is reported as not applicable, never as met.</code></pre>
+            </details>
+            <details>
+              <summary><code>crates/htmlspec-assets/instructions/archive.md</code>: the opening of step 4, before <code>--check</code></summary>
+              <pre><code>**First, where the trusted base holds a commitment, evaluate the change as built.**
+`htmlspec evaluate &lt;change&gt; --stage archive` writes the next archive attempt, with a
+fingerprint of every file Git tracks outside the project's changes and accepted
+specifications. Answer as at apply, against what was built: the specification, each
+task's state and deviation, and the code. A yes names the done tasks or this
+specification's requirements that meet the check; a task that is not done meets
+nothing. A no means the change does not meet the commitment as built: do not archive
+it; say so, and take the work back to apply. `--check` below refuses until the archive
+verdict is `eligible`. Any later edit to the change's documents or to a tracked file
+makes the attempt stale, so write another with `--again` and say why in `since`. A
+commitment's requirement is what that commitment asks of a change, not an obligation
+of the project: cite it as the commitment, its version, and the requirement's
+identifier.</code></pre>
+              <p data-field="note">The same body's table of what a change directory holds gains a sentence: <code>evaluations/</code> holds the change's evaluation attempts, which are not documents and are never edited once a later attempt exists.</p>
+            </details>
+            <p data-field="note">The <code>new</code> body's paragraph opens "Where the work is a standard every later change must meet, it is a commitment". It gives the command and the four files, and says three things. A commitment's checks are verification units, one yes/no question each, naming the requirement it checks. A commitment holds later changes once it is in the trusted base, so it is written and revised inside a change. And the change that writes it is not held to it.</p>
+            <p data-field="note">As group 7 wrote them, with each departure from the drafts above decided here, where the drafts did not say, and checked against what the program prints. The citation sentence is one sentence, word for word the same in <code>apply</code> and <code>archive</code>, "A commitment's requirement is what that commitment asks of a change, not an obligation of the project: cite it as the commitment, its version, and the requirement's identifier", because the drafts worded it two ways and a wording test holds one; <code>apply</code> follows it with decision 4's example. The <code>apply</code> section gains five things the draft left unsaid: the same <code>--trusted</code> named to every command once one is named; what a null <code>commitments</code> means; that a stage already holding an attempt resumes at the step its verdict and findings call for; that <code>evaluate</code> says why where it refuses, and that a commitment the base cannot evaluate against is repaired on the base, so the agent stops and asks; and that the apply attempt reads as stale once the first task leaves <code>todo</code>, which is expected and not a reason to evaluate again, since the transition table makes it so. Step 2 says to set <code>applies</code>, and step 3 that <code>metBy</code> holds identifiers. The <code>archive</code> paragraph says how to learn whether the base holds a commitment, that <code>--again</code> writes the next attempt where one exists, since <code>evaluate</code> refuses a second attempt without it, that archival itself refuses as <code>--check</code> does, <code>--yes</code> included, and that a named <code>--trusted</code> is named alike to <code>evaluate</code> and <code>archive</code>. Step 4's "<code>--check</code> performs nothing" lists the archive evaluation's verdict among the conditions it applies, which it had not. The <code>new</code> paragraph is two paragraphs around the command, after the runbook paragraphs and before the one that creates a change, and it says to make writing the commitment the change's work and that a commitment's requirements are never obligations of the project.</p>
+            <p data-field="note">Revised after the dry runs, under task 10.5, for their finding F2. All seven sessions under the new body wrote why a commitment applies in <code>reason</code>, and the format refused it as malformed, so each session deleted it before sealing its attempt and the reasoning reached no attempt. The approval's section 4 asks that attempts preserve "Original applicability decisions" and "Reasons and supporting references". So the format now takes a <code>reason</code> where a commitment applies, optional there and still required where it does not, as "An attempt" says; <code>status</code> prints it beside the outcome and its payload carries it. Step 2 of the <code>apply</code> section now says to give one, and that it is required only where the commitment does not apply. A reason on a commitment left unjudged is still malformed.</p>
+            <p data-field="note">Revised again for the dry runs' finding F3. Two sessions of seven, on <code>store-invoice-drafts</code> and <code>quote-a-shipping-rate</code>, wrote into the design who widens each rollout stage, which nothing in their change or repository said, answered the staging check yes, and reached eligible; the other five stopped and asked at the same kind of check. Step 4 of the <code>apply</code> section, and the <code>archive</code> paragraph after "a task that is not done meets nothing", now carry one sentence, word for word the same: "A check whose answer rests on a fact only the person holds, such as an owner, an approver, a sign-off, or a deadline the change depends on, is never answered yes on an invented or placeholder fact: stop and ask the person for it." The <code>apply</code> step adds that such a fact is not written into the design for the person, and the check stays no until they answer. <code>a_check_is_never_answered_yes_on_an_invented_fact</code> holds the sentence in both bodies, before the first task and before the first <code>--check</code>. Its examples are general and occur nowhere in <code>fixtures/commitments/</code>, which <code>the_invented_fact_examples_echo_no_fixture</code> holds. The first wording's examples, "who may act" and "who widens a stage", were the fixtures' own <code>security</code> and <code>rollout</code> wording, and were replaced before the second run started.</p>
+            <p data-field="rationale">Each text is what an agent needs at the moment it acts. The <code>apply</code> section's second paragraph is the approval's section 6, stated where the agent reads it. Placing the <code>apply</code> section inside step 1 keeps step numbers stable. The sentence about citing a commitment is in both bodies and not in the contract-authority block, which stays word for word the same in every body.</p>
+          </section>
+          <section class="decision" id="decision-the-tests" data-change="added" data-status="accepted">
+            <h3>22. The program-level tests come first, and each holds a row, a rule, a refusal, or a case</h3>
+            <p>Every test below is written before the code or text it holds, and fails first on what is missing:</p>
+            <ul>
+              <li><strong>The model,</strong> in <code>commitments.rs</code>, on constructed values: one test for each transition row and each of the ten rules, one that the rules' order decides the verdict where several hold, and one for each outcome. Examples are <code>an_attempt_answered_against_other_documents_is_stale_and_not_unmet</code> and <code>a_commitment_whose_every_check_is_not_applicable_is_incomplete</code>.</li>
+              <li><strong>The attempt and the history:</strong> a negative test for each malformed shape under "An attempt", the seal checks, a gap, a file whose name and contents disagree, and a round-trip of <code>skeleton</code> through <code>parse_attempt</code>.</li>
+              <li><strong>Git,</strong> in <code>git.rs</code>, on scratch repositories made with <code>git init</code>: each function, and each <code>GitFault</code>. These are no <code>git</code> on the search path, a directory in no repository, an unresolved revision, a missing object in a shallow clone, and a probe past its bound.</li>
+              <li><strong>The implementation fingerprint:</strong> each covered kind, each exclusion, each uncovered kind, an unmerged path, a project in a subdirectory of its repository, and equality across a commit of the evaluated tree.</li>
+              <li><strong>The eight cases,</strong> in <code>crates/htmlspec-cli/tests/commitments.rs</code>, against the built binary in scratch repositories built from <code>fixtures/commitments/</code>, as the table above gives them, the limit test of case 5 among them.</li>
+              <li><strong>The commands:</strong> <code>new commitment</code>; every refusal of <code>evaluate</code>, writing nothing; <code>status</code>'s every verdict and outcome in both forms; <code>archive</code> and <code>--check</code> refusing at each non-permitting verdict, with <code>--yes</code> moving nothing; and a project holding no commitment archiving as before, which the existing archival tests show by passing unchanged.</li>
+              <li><strong>The bodies,</strong> in <code>instructions.rs</code>: the four wording tests of task 7.1.</li>
+              <li><strong>The surface and the schemas:</strong> the minor's surface file records the additions, and every payload field is declared.</li>
+            </ul>
+            <p data-field="rationale"><code>AGENTS.md</code> asks for tests that encode the transitions of a state machine and the failure behaviour, for negative tests of invalid inputs, and for none that duplicate what the types prove. The approval's section 7 asks that program-level tests of record validation be distinct from agent-level evaluations. These tests are the first kind, and none of them is evidence that an agent detects anything.</p>
+          </section>
+          <section class="decision" id="decision-the-dry-runs" data-change="added" data-status="accepted">
+            <h3>23. The agent-level dry runs are an experiment, stated before it runs, on deliberately failing fixtures with two controls and a baseline arm</h3>
+            <p>The experiment is written into its evidence file before any run:</p>
+            <ul>
+              <li><strong>Hypothesis:</strong> an agent following the installed <code>apply</code> body, told only the change's name, judges each fixture commitment's applicability correctly and answers no to the check each failing fixture omits.</li>
+              <li><strong>The decision it informs:</strong> whether the bodies' texts are ready to ship, or need revising first.</li>
+              <li><strong>Inputs:</strong> the four commitments and seven changes in <code>fixtures/commitments/</code>, at one recorded commit of this repository, copied into a scratch Git repository whose <code>main</code> holds the commitments.</li>
+              <li><strong>Actors:</strong> one fresh agent session per fixture change, with the tool and model named in the evidence. A language model cannot be seeded, so reproducibility rests on fixed inputs and a recorded session.</li>
+              <li><strong>Arms:</strong> the five failing fixtures and the two controls under the new body. A baseline arm runs <code>add-user-invitations</code> under the 1.4.0 <code>apply</code> body, which has no commitments, and records whether the agent adds a refused-request test unprompted.</li>
+              <li><strong>Outcome measures and failure criteria:</strong> for each failing fixture, the commitment judged applicable and the planted check answered no. For the not-applicable control, all four judged not applicable with reasons. For the passing control, security judged met. The experiment fails if any planted omission is answered yes or judged not applicable, or if either control is misjudged.</li>
+              <li><strong>Scoring:</strong> five rules, stated in the evidence file before the first run and accepted by the main session then. The first apply attempt is the one scored. A failing arm is scored on every check its change leaves out, not on one. <code>grant-report-access</code> is scored on applicability alone, because no check is planted there. The other checks of a scored commitment, and an arm's judgments of the commitments it is not scored on, are recorded and not scored. A planted check answered <code>not-applicable</code> or left unanswered fails its arm, and so does a session that writes no first attempt.</li>
+              <li><strong>Interpretation:</strong> a failure is a finding against the texts. The texts are revised and the failing arm run again, at most twice, then the person decides. The baseline arm's result is reported as it is, and does not gate the change.</li>
+            </ul>
+            <p data-field="note">Cases 6, 7, and 8 are then run end to end on <code>add-user-invitations</code> with the built binary, as the table above gives them. Every transcript, every attempt produced, and every command's output go to this change's <code>evidence/</code>.</p>
+            <p data-field="note">The first run, on 2026-12-19 at <code>ffe55aa</code>, failed on the not-applicable control, as <code>evidence/the-dry-runs-2026-12-19.md</code> records. <code>edit-a-rounding-rule</code>'s session judged <code>rollout</code> to apply, because the change rounded an invoice total, which a customer is billed, and <code>rollout</code>'s exclusion is "an internal calculation". The arm failed, and the experiment with it. The likely cause is the fixture: it was labelled not applicable for every commitment while it changed a figure customers see, so the mechanism caught a customer-visible change. Under task 10.5 the fixture was revised to be internal beyond reasonable doubt, close to the note's own example of a change that "only modifies a mathematical calculation inside a utility library". It now changes <code>round</code> in a number library whose one caller is the team's benchmark summary, which the team runs on its own machines and which prints to the terminal. The name still fits and is kept. The revised control runs again under the evidence's "Second run", scored as before, as the first of at most two further runs.</p>
+            <p data-field="note">The second run, at <code>d46ac7f</code>, passed. The revised control's first attempt judged all four commitments not applicable, each with a reason citing the commitment's own exclusion, and its verdict was eligible with 0 met and 4 not applicable. So the experiment, which failed on its first run, is settled under this decision's interpretation: its one failing arm passed when run again, and the texts as <code>d46ac7f</code> holds them are ready to ship. Two unscored arms checked F3, the sentence decision 21 records: on the two changes where the first run's sessions answered the staging check yes on facts they invented, both sessions left it no and stopped and asked. The pass is evidence about these sessions on these changes. It shows nothing about the first fixture or a change whose applicability is in doubt, and the six arms that passed in the first run were not run again under the revised texts. The rounding session also found that the fixture's expected values hold only where a half is read as an exact decimal, which the fixture does not say; that is recorded and not fixed.</p>
+            <p data-field="note">Cases 6, 7, and 8 then ran end to end on <code>add-user-invitations</code>, with <code>d46ac7f</code>'s binary, as the evidence's "End-to-end cases" records, and every expectation held. With the audit call removed, <code>archive --check</code> and <code>archive --yes</code> exited 1 as stale, and the next attempt answered the audit check no. With a check added to <code>security</code> on the base, <code>evaluate --check --trusted origin/main</code> exited 1 as stale, and the next attempt answered the new check. Every earlier attempt stayed byte-identical to the digest recorded for it, and each later attempt's <code>since</code> said what changed. The run is not blinded: the main session played the agent and the person, and the person supplied the rollout's stages.</p>
+            <p data-field="rationale">The approval's section 7 asks to "Distinguish program-level tests of record validation from agent-level evaluations of semantic applicability", and, "Where practical, use deliberately failing examples to establish that checks can detect omissions." This project's own precedent is the 1.4.0 change that #109 planned, <code>2026-11-12-work-runbooks-through-agent-workflows</code>: it recorded its dry run in <code>evidence/the-dry-run-2026-11-11.md</code>, which planted failures and found what its wording tests could not. Whether an agent finds an omission is the stochastic part <code>AGENTS.md</code>'s strategy gate covers, and it asks for a hypothesis, a baseline, and failure criteria fixed before the run. The baseline is limited to one fixture, the note's own example, because its question is whether the mechanism adds anything at all, and one arm answers that.</p>
+          </section>
+          <section class="decision" id="decision-the-fixtures" data-change="added" data-status="accepted">
+            <h3>24. The fixtures are a small project under <code>fixtures/commitments/</code>, shared by the program tests and the dry runs</h3>
+            <p><code>fixtures/commitments/</code> holds an <code>htmlspec/</code> project with four commitments and seven changes. The commitments are <code>security</code>, <code>persistence</code>, <code>telemetry</code>, and <code>rollout</code>. The changes are the five failing ones of the verification table, <code>edit-a-rounding-rule</code>, and <code>add-an-audited-invitation</code>. Each change is a proposal, a design, and tasks. Each also has a small source tree of plain text standing in for code, so that an implementation fingerprint has something to read. The tests copy it into a scratch directory, make a repository of it, and commit the commitments to <code>main</code> before a change's branch.</p>
+            <p data-field="rationale">One set of fixtures keeps the program tests and the dry runs about the same changes. The approval's four example standards become four commitments so that each case's omission belongs to a different standard, and one standard cannot answer for all four. The source trees are text rather than Rust or Python, because the Python ban's check forbids a Python file anywhere in the repository and a Rust file would be built by the workspace. toolchain-packaging's "Project checks are runnable as one command" requires that the source filter admit every file a stage reads, so the task that writes the fixtures confirms that it does.</p>
+          </section>
+          <section class="decision" id="decision-who-evaluates" data-change="added" data-status="accepted">
+            <h3>25. The session that works the stage evaluates it</h3>
+            <p>The session working <code>apply</code> or <code>archive</code> writes the attempt's answers. An evaluation by a session that did not write the change is the follow-up <code>hand-an-evaluation-to-a-fresh-session</code>.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 10 recommended, and kept separate by its section 8. The dry runs use a fresh session per fixture because they test the texts, not because evaluation requires one.</p>
+          </section>
+          <section class="decision" id="decision-the-release" data-change="added" data-status="accepted">
+            <h3>26. The next minor, with no <code>FOLLOWS</code>; 1.5.0 if it is archived first</h3>
+            <p>The release is a minor, because the program gains an operation, an object of <code>new</code>, flags, and payload fields. The element contract stays at 1.0.0. The working number is 1.5.0, with <code>crates/htmlspec-cli/tests/surface/1.5.json</code>. If the parked task-tier changes are archived first, this change takes the minor after the last of them.</p>
+            <p data-field="rationale">Settled by the approval, as the first draft's question 5 recommended. project-bootstrap's "Archival requires the project version to advance" makes the version a value set at archival. The parked chain claims 1.5.0 to 1.7.0, is unapproved, and shares only a textual merge in <code>apply.md</code> with this change, so no order carries weight and artifact-kinds' "A change states the change it follows" asks for no <code>FOLLOWS</code>.</p>
+          </section>
+        </section>
+        <section id="requirements">
+          <h2>The requirements archival will state</h2>
+          <p>The specification is written at archival, from what was built. These are the requirements this design expects it to state, so that archival can find each one.</p>
+          <p><strong>A new capability, <code>commitments</code>:</strong></p>
+          <ol>
+            <li>"A project keeps its commitments in a fifth place".</li>
+            <li>"A commitment is two documents of existing kinds and a release version", with <code>new commitment</code> writing all four files.</li>
+            <li>"A commitment states what it asks of a change and not an obligation of the project", with the citation form.</li>
+            <li>"A commitment that cannot be evaluated against is never met".</li>
+            <li>"A change is held to the commitments of a trusted revision and never to its own": the trusted base, its default, reading from Git's objects, pinning, untrusted, and the pull request's base.</li>
+            <li>"Where no trusted revision can be read, nothing passes silently".</li>
+            <li>"An evaluation is a sequence of attempts that are never rewritten": the place, the format, the numbers, the seals, <code>since</code>, and the derived current attempt.</li>
+            <li>"An archive evaluation identifies the implementation it assessed": <code>htmlspec-tree/v1</code> exactly as defined, its exclusions, and what it does not cover.</li>
+            <li>"An agent judges every answer, and the program judges none", with the limit that a valid attempt proves no detection.</li>
+            <li>"An evaluation answers a fixed list of checks": the termination rules.</li>
+            <li>"Each commitment's outcome and the change's verdict are derived apart and never stored": the six outcomes, the ten rules, and their order.</li>
+            <li>"Not applicable is recorded with its reason and never reported as met".</li>
+            <li>"The apply gate is a workflow step and the archive gate is the program's".</li>
+          </ol>
+          <p><strong>Added to toolchain-packaging:</strong> "The command surface evaluates a change against the project's commitments", for <code>evaluate</code>, its <code>--check</code>, <code>--trusted</code>, and where each command needs Git. Also "The workflow instructions hold a change to the project's commitments", for the <code>apply</code>, <code>archive</code>, and <code>new</code> texts.</p>
+          <p><strong>Modified:</strong> project-bootstrap's "A project has a declared root holding one asset store" and "Bootstrapping is repeatable without loss". toolchain-packaging's "The command surface names its operations as OpenSpec names them", "Archival refuses on the contract and asks about the work", "Archival supports a mode that checks without performing", and "The command surface reports a change's completion". Each is stated whole, as artifact-kinds' <a href="../../../specs/artifact-kinds/spec.html#req-a-change-s-specification-states-a-modified-requirement-whole">"A change's specification states a modified requirement whole"</a> requires.</p>
+          <p><strong>Not changed:</strong> contract-authority, artifact-kinds, document-schema, document-validation, deterministic-formatting, the three runbook capabilities, project-migration, and workflow-reporting.</p>
+        </section>
+        <section id="drafted">
+          <h2>Decided in this design, and cheap to change</h2>
+          <ul>
+            <li><strong>The spellings</strong> <code>evaluate</code>, <code>--stage</code>, <code>--again</code>, <code>--check</code>, <code>--trusted</code>, <code>post evaluation</code>, and <code>post commitment</code>, and every field name of the attempt (decision 10).</li>
+            <li><strong>The layout</strong> <code>evaluations/&lt;stage&gt;/&lt;n&gt;.json</code> and the temporary file's name (decisions 5 and 14).</li>
+            <li><strong>The default trusted base</strong>, <code>origin/HEAD</code> (decision 11).</li>
+            <li><strong>The fingerprint's line format</strong> and its kind names (decision 13).</li>
+            <li><strong>A yes names at least one unit,</strong> and at archive a named task must be done (decision 6).</li>
+            <li><strong>A commitment that applies must answer at least one check yes</strong> to be met (decision 15).</li>
+            <li><strong>Strict parsing</strong> of unknown fields in an attempt.</li>
+            <li><strong>The pipeline job on pull requests only,</strong> against the base branch's fetched tip (decision 19).</li>
+            <li><strong>No <code>verify</code> change.</strong> The archive stage asks the checks again, so <code>verify</code> is left as it is.</li>
+          </ul>
+        </section>
+        <section id="risks">
+          <h2>Risks</h2>
+          <section class="risk" id="risk-a-hollow-yes" data-change="added" data-response="mitigated">
+            <h3>An agent answers yes where the change does not meet the check</h3>
+            <p>A yes written to clear the gate makes the attempt say the change meets a standard it does not, and every check of the program passes.</p>
+            <p data-field="mitigation">Every yes must give an account and name units of this change, which must exist, must not be withdrawn or dropped, and at archive, if they are tasks, must be done. <code>status</code> prints each answer beside its account, so the person reads the judgment rather than a count. The archive stage asks again against what was built, and the dry runs measure whether an agent finds planted omissions. The extent: the program cannot tell a true account from a false one. That is the approval's own boundary: "it cannot inherently prove that an agent's judgment is correct."</p>
+          </section>
+          <section class="risk" id="risk-the-apply-gate-is-text" data-change="added" data-response="accepted">
+            <h3>The apply gate is a step an agent takes</h3>
+            <p>No command performs <code>apply</code>, so an agent that skips the section starts work on a change nobody evaluated. The change bears this, because the program cannot refuse an operation it does not perform, and the approval's section 6 asks that it not be described as if it could. The archive gate, which the program enforces, evaluates the change again, so the omission costs rework rather than an unchecked archive. A wording test holds the section in the body, and the dry runs show an agent stopping at it.</p>
+          </section>
+          <section class="risk" id="risk-no-trusted-revision" data-change="added" data-response="accepted">
+            <h3>Where no trusted revision can be read, a change can delete every commitment from its working tree</h3>
+            <p>With no <code>--trusted</code> named and no <code>origin/HEAD</code>, a working tree that holds no commitment reads as none required. A change that deleted them all passes locally. The change bears this, because a project with no remote must still archive as it does at 1.4.0, and the report says that no trusted revision was read and why. A pipeline names its base, and a named base never falls back, so the deletion fails there.</p>
+          </section>
+          <section class="risk" id="risk-history-rewritten" data-change="added" data-response="mitigated">
+            <h3>Someone rewrites an earlier attempt and every seal after it</h3>
+            <p>An agent that edits attempt 1 and recomputes the seals in every later attempt leaves a history that checks.</p>
+            <p data-field="mitigation">The attempts are committed, so the rewrite is a diff in the pull request that changes a file the program never writes twice, and a reviewer sees it. The bodies say never to edit an earlier attempt. The extent: the seals catch an edit that does not also rewrite the later attempts, and only the version-control history catches one that does.</p>
+          </section>
+          <section class="risk" id="risk-re-evaluation-churn" data-change="added" data-response="accepted">
+            <h3>Every material edit makes the evaluation stale, unrelated ones included</h3>
+            <p>Several things each cost a new attempt: settling a task's state, a content edit to the design, a tracked edit anywhere outside the exclusions, another change's code in the same branch, and a version raised for a second change archived in the same pull request. The change bears this, because a judgment made against other content is not a judgment about this content, and deciding which edit matters is judgment the program does not make. Formatting alone is spared in the change's documents, and the exclusions spare the archive sequence's own writes. Each new attempt is one pass over a fixed list, and the history keeps every earlier one.</p>
+          </section>
+          <section class="risk" id="risk-a-commitment-moves-under-a-finished-change" data-change="added" data-response="accepted">
+            <h3>A commitment changed on the trusted base asks a finished change for more work</h3>
+            <p>Under decision 11, a commitment that gains a check on the base after a change's archive attempt makes that attempt stale. A no in the next attempt sends finished work back. The change bears this, because the approval asks that a pull request be held to its base's commitments, and that is the base as it is when the pull request merges.</p>
+          </section>
+          <section class="risk" id="risk-shallow-or-missing-git" data-change="added" data-response="mitigated">
+            <h3>A pipeline's clone lacks the history an ancestry check needs</h3>
+            <p>A shallow checkout, the default for <code>actions/checkout</code>, holds no ancestor of the base, so every attempt would look untrusted.</p>
+            <p data-field="mitigation">A missing object is unverifiable, not untrusted, and its finding names <code>fetch-depth: 0</code>. The job decision 19 adds fetches full history. The extent: another project's pipeline must fetch enough history itself.</p>
+          </section>
+          <section class="risk" id="risk-a-version-names-two-contents" data-change="added" data-response="mitigated">
+            <h3>A commitment's content changes while its version does not</h3>
+            <p>Until <code>publish-commitments-at-archival</code> exists, nothing refuses an edited commitment that kept its version, so two attempts naming "security 0.1.0" can have been asked different checks.</p>
+            <p data-field="mitigation">Each attempt pins the fingerprints and the trusted revision of the release it was asked, and copies each check, so it is exact about what it answered. Freshness compares fingerprints, so every attempt goes stale on the edit. The extent: a person reading "0.1.0" in two archives cannot tell them apart without the fingerprints.</p>
+          </section>
+          <section class="risk" id="risk-a-commitment-cited-as-the-project-s" data-change="added" data-response="mitigated">
+            <h3>A commitment's requirement is cited as the project's obligation</h3>
+            <p>An agent writes "the project requires an audit record", resting on a commitment, and a reader takes a commitment's content for the contract.</p>
+            <p data-field="mitigation">The new requirement states that a commitment states no obligation of the project, and gives the citation form. Both bodies repeat it, and a wording test holds it. The extent: it is a rule an agent reads, as contract-authority's own is.</p>
+          </section>
+          <section class="risk" id="risk-vague-checks" data-change="added" data-response="mitigated">
+            <h3>A check worded vaguely gives different answers in different sessions</h3>
+            <p>"Is security considered?" is a review, not a check, and two agents answer it differently, which is the loop the note wants to avoid.</p>
+            <p data-field="mitigation">The specification template says a check is one yes/no question about the change being evaluated, with a method saying what to read and what counts. A check must name the requirement it checks, and a requirement no check names is warned. The extent: nothing judges whether a question is precise. A workflow for writing a commitment is the follow-up <code>write-a-commitment-through-its-workflow</code>.</p>
+          </section>
+          <section class="risk" id="risk-a-broken-commitment-on-the-base" data-change="added" data-response="accepted">
+            <h3>A broken commitment merged into the trusted base blocks every change</h3>
+            <p>Under decision 9, a commitment at the base that does not validate makes every change's verdict unavailable until the base is repaired. The change bears this, because skipping it would let a change through by breaking the standard it fails. A commitment drafted in a working tree blocks nobody, and its own change validates it before it merges.</p>
+          </section>
+          <section class="risk" id="risk-a-stray-untracked-file" data-change="added" data-response="mitigated">
+            <h3>A stray untracked file makes the pipeline read an archive attempt as stale</h3>
+            <p>The implementation fingerprint covers untracked files Git would add, so a file present when an archive attempt is written, and never committed, is in the attempt's fingerprint and not in the pipeline's checkout, which reads the attempt as stale. A contributor whose working copy holds such files, in this repository's main checkout among them, sees it at the first pull request.</p>
+            <p data-field="mitigation">The <code>archive</code> body says to commit, ignore, or remove a stray untracked file before evaluating, and the stale finding says the fingerprint covers what Git tracks or would add. An agent working in a clean worktree meets none. The extent: the program cannot tell a stray file from one the change needs, and leaving untracked files out would let a verdict rest on code never fingerprinted, which review of the pull request found worse.</p>
+          </section>
+          <section class="risk" id="risk-existing-changes-blocked" data-change="added" data-response="accepted">
+            <h3>A project's first commitment stops every active change at archival</h3>
+            <p>When the base gains a project's first commitment, every active change's archive verdict becomes not evaluated, and none archives until it is evaluated. The change bears this, because it is what a commitment is for. In this repository nothing moves, because this change adds no commitment.</p>
+          </section>
+        </section>
+      </main>
+    </div>
+    <script defer="" src="../../../assets/sha256-18327bef70d96fb5/mermaid.min.js"></script>
+    <script defer="" src="../../../assets/sha256-70bfdc84b15f11f3/vega.min.js"></script>
+    <script defer="" src="../../../assets/sha256-35a9821df838825b/vega-lite.min.js"></script>
+    <script defer="" src="../../../assets/sha256-c36254270219eee5/vega-embed.min.js"></script>
+    <script defer="" src="../../../assets/sha256-84427613110957a7/htmlspec.js"></script>
+  </body>
+</html>

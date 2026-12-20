@@ -84,3 +84,45 @@ jobs:
           env -i PATH=/usr/bin:/bin ./htmlspec new document proposal document.html --subject "Packaged"
           env -i PATH=/usr/bin:/bin ./htmlspec validate document.html
           env -i PATH=/usr/bin:/bin ./htmlspec format --check document.html
+
+  # Commitments: the archive evaluation of every change this pull request archives, and of every
+  # active change holding an archive attempt whose directory it changes, checked against the
+  # commitments its base branch holds. It stands beside the suite rather than in it, as the
+  # real-Nix preflight tests do, because it reads the base's history, and toolchain-packaging's
+  # "Project checks are runnable as one command" requires every stage of the suite to read the
+  # working tree rather than a repository's history. A contributor runs the same command locally
+  # against `origin/main`. This repository holds no commitment, so it reports none required.
+  #
+  # It checks the pull request's head, the tree an agent evaluated, and not the merge commit
+  # `actions/checkout` makes by default: a merge commit holds the base's later commits too, so any
+  # commit to the base after the evaluation would read the attempt as stale. A branch rebased onto
+  # a newer base holds that base's commits, so it takes a new archive attempt, as its author sees
+  # with the same command locally.
+  commitments:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Whether an attempt's revision is the base or its ancestor is read from history, and a
+          # shallow clone holds none of it, so every attempt would be unverifiable. The whole
+          # history also brings the base branch, as `origin/<base>`.
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      # The base branch's tip as fetched, so a run repeated after the base moves checks against
+      # the base as it is. The base and the head are named through the environment, never
+      # interpolated into the script, and the head is confirmed as the tree checked.
+      - name: Check the archive evaluations against the base's commitments
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          nix develop --command cargo run --quiet --locked --bin htmlspec -- evaluate --check --trusted "origin/$BASE_REF"

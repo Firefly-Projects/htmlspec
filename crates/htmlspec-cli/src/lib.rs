@@ -26,9 +26,12 @@
 //! contract in one place and makes every command testable without spawning a binary.
 
 mod commands;
+mod commitments;
 mod declaration;
 mod discover;
+mod evaluate;
 mod exit;
+mod git;
 mod install;
 // Checked at test time rather than at runtime: the bodies are compiled in, so a body
 // naming an absent command is a defect in this repository and never in a contributor's
@@ -169,15 +172,37 @@ enum Command {
 
     /// Archive a completed change.
     ///
-    /// Checks the project's version, the change's specification artifact, and whether that
-    /// specification's requirements reached the accepted specifications, then moves the
-    /// change into the archive and records the version it shipped in.
+    /// Checks the project's version, the change's specification artifact, the change's archive
+    /// evaluation against the commitments of the trusted base, and whether that specification's
+    /// requirements reached the accepted specifications, then moves the change into the archive
+    /// and records the version it shipped in. It refuses while the archive evaluation does not
+    /// permit, and --yes does not reach that refusal.
     ///
     /// The specification itself is an agent's work, and so is applying its contract to the
     /// accepted specifications: a proposal and a design have no imposed structure, so there
     /// is nothing a parser could read reliably. This checks what an agent wrote, reports
     /// what it did not find, and performs the mechanical part.
     Archive(ArchiveArgs),
+
+    /// Evaluate a change against the project's commitments.
+    ///
+    /// A commitment is a standard every change must meet before its work starts and again before it
+    /// is archived. This writes the next attempt of the stage's evaluation, `evaluations/<stage>/<n>.json`
+    /// in the change: a copy of every commitment the trusted base holds, every check unanswered,
+    /// pinned to the revision and content it was asked of. An agent writes the answers, and
+    /// `htmlspec status --change <change>` shows each commitment's outcome and the verdict.
+    ///
+    /// The commitments are read from the trusted base, a Git revision the change cannot have
+    /// written, never from the working tree. An attempt is never written again: `--again` writes the
+    /// next one, which seals every earlier one.
+    ///
+    /// `--check` writes nothing and assesses the archive stage, of the change named or, with none
+    /// named, of every change archived since the trusted base and every active change holding an
+    /// archive attempt whose directory differs from the base's. An active change the base holds
+    /// exactly as the working tree does is left unchecked, and named. It exits 0 where each
+    /// permits, 1 where one does not, and 2 where one could not be determined, so it works as a
+    /// pipeline's gate.
+    Evaluate(EvaluateArgs),
 
     /// Set up an HTMLSpec project in this repository.
     ///
@@ -241,6 +266,10 @@ enum Command {
     Preflight(PreflightArgs),
 
     /// Report which of a change's artifacts exist and how much of its work is done.
+    ///
+    /// Also reports, apart from each other, each commitment's outcome and the verdict of each
+    /// stage, apply and archive, against the commitments of the trusted base. It exits 0 whatever
+    /// the verdicts: archival is the gate.
     Status(StatusArgs),
 
     /// Report whether a change's contract reached the accepted specifications.
@@ -279,7 +308,7 @@ enum Command {
     /// instructions without knowing which tool's directory holds a copy.
     Instructions(InstructionsArgs),
 
-    /// Create a document, a change, or a runbook that validates immediately.
+    /// Create a document, a change, a runbook, or a commitment that validates immediately.
     ///
     /// References the project's existing asset store, so a new document renders offline
     /// with no further step and the project keeps one copy of its runtime.
@@ -400,6 +429,18 @@ enum NewCommand {
     /// unchanged and every task todo, because a runbook's documents are its canonical procedure,
     /// and its tasks document draws the order of its steps.
     Runbook(NewRunbookArgs),
+
+    /// Create a commitment: a directory holding a specification, a tasks document, a VERSION at
+    /// 0.1.0, and a CHANGELOG.md.
+    ///
+    /// A commitment is a standard every change must meet before its work starts and again before
+    /// it is archived, while the project's obligations remain what its accepted specifications
+    /// state. Placed where the project keeps its commitments, and the resolved location is
+    /// reported. Its specification's verification units are its checks, one yes/no question each,
+    /// and its tasks document lists the kinds of work that meet it. Every unit is unchanged, every
+    /// task todo, and every check not-run. It holds later changes once it is merged into the
+    /// trusted base, the revision a change is evaluated against.
+    Commitment(NewCommitmentArgs),
 }
 
 // The objects of each request verb. Each carries the `Args` struct of the operation it runs, so it
@@ -427,6 +468,8 @@ enum PostObject {
     Change(NewChangeArgs),
     Document(NewDocumentArgs),
     Runbook(NewRunbookArgs),
+    Commitment(NewCommitmentArgs),
+    Evaluation(EvaluateArgs),
     Registration(StoreAddArgs),
     Run(RunArgs),
     Promotion(MigratePromoteArgs),
@@ -549,6 +592,56 @@ struct ArchiveArgs {
     /// is driven where nothing can answer.
     #[arg(long)]
     yes: bool,
+
+    /// The trusted base whose commitments the change is held to, such as the branch it merges
+    /// into. Defaults to origin/HEAD. A named revision never falls back. Archival refuses while the
+    /// change's archive evaluation against it does not permit, and --yes does not reach that refusal.
+    #[arg(long, value_name = "REVISION")]
+    trusted: Option<String>,
+}
+
+#[derive(Args, Clone, Debug, Eq, PartialEq)]
+struct EvaluateArgs {
+    /// The change to evaluate, by name or by directory. With --check and none named, every change
+    /// archived since the trusted base and every active change holding an archive attempt whose
+    /// directory differs from the base's.
+    change: Option<String>,
+
+    /// The stage: apply, before the change's first task leaves todo, or archive, after the
+    /// project's version is raised and before archival.
+    #[arg(long, value_enum)]
+    stage: Option<StageArgument>,
+
+    /// Write the next attempt, sealing every earlier one, which is kept as it is.
+    #[arg(long)]
+    again: bool,
+
+    /// Write nothing, and report whether each change's archive evaluation permits archival.
+    #[arg(long)]
+    check: bool,
+
+    /// The trusted base: the revision whose commitments a change is held to, such as the branch it
+    /// merges into. Defaults to origin/HEAD. A named revision never falls back.
+    #[arg(long, value_name = "REVISION")]
+    trusted: Option<String>,
+}
+
+/// A stage of a change an evaluation is for, as the command line names it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, clap::ValueEnum)]
+enum StageArgument {
+    /// Before the first task leaves todo: an evaluation of the plan.
+    Apply,
+    /// After the project's version is raised: an evaluation of what was built.
+    Archive,
+}
+
+impl From<StageArgument> for commitments::Stage {
+    fn from(stage: StageArgument) -> Self {
+        match stage {
+            StageArgument::Apply => Self::Apply,
+            StageArgument::Archive => Self::Archive,
+        }
+    }
 }
 
 #[derive(Args, Clone, Debug, Eq, PartialEq)]
@@ -693,6 +786,11 @@ struct StatusArgs {
     /// The change to report on, by name or by directory.
     #[arg(long)]
     change: String,
+
+    /// The trusted base whose commitments the change is held to, such as the branch it merges
+    /// into. Defaults to origin/HEAD. A named revision never falls back.
+    #[arg(long, value_name = "REVISION")]
+    trusted: Option<String>,
 }
 
 #[derive(Args, Clone, Debug, Eq, PartialEq)]
@@ -787,6 +885,16 @@ struct NewRunbookArgs {
 }
 
 #[derive(Args, Clone, Debug, Eq, PartialEq)]
+struct NewCommitmentArgs {
+    /// The commitment's name, used as its directory name and in every evaluation that copies it.
+    name: String,
+
+    /// The commitment's subject, used as each document's title and heading. Defaults to the name.
+    #[arg(long)]
+    subject: Option<String>,
+}
+
+#[derive(Args, Clone, Debug, Eq, PartialEq)]
 struct NewDocumentArgs {
     /// The artifact kind: proposal, design, tasks, or specification.
     kind: String,
@@ -845,6 +953,7 @@ enum Invocation {
     Format(FormatArgs),
     Assets(AssetsArgs),
     Archive(ArchiveArgs),
+    Evaluate(EvaluateArgs),
     Init(InitArgs),
     List(ListArgs),
     Run(RunArgs),
@@ -859,6 +968,7 @@ enum Invocation {
     NewChange(NewChangeArgs),
     NewDocument(NewDocumentArgs),
     NewRunbook(NewRunbookArgs),
+    NewCommitment(NewCommitmentArgs),
     MigrateSurvey(MigrateSurveyArgs),
     MigratePromote(MigratePromoteArgs),
 }
@@ -883,6 +993,10 @@ impl From<Command> for Invocation {
             | Command::Patch {
                 what: PatchObject::Archive(arguments),
             } => Self::Archive(arguments),
+            Command::Evaluate(arguments)
+            | Command::Post {
+                what: PostObject::Evaluation(arguments),
+            } => Self::Evaluate(arguments),
             Command::Init(arguments)
             | Command::Put {
                 what: PutObject::Project(arguments),
@@ -951,6 +1065,12 @@ impl From<Command> for Invocation {
             | Command::Post {
                 what: PostObject::Runbook(arguments),
             } => Self::NewRunbook(arguments),
+            Command::New {
+                what: NewCommand::Commitment(arguments),
+            }
+            | Command::Post {
+                what: PostObject::Commitment(arguments),
+            } => Self::NewCommitment(arguments),
             Command::Migrate {
                 what: MigrateCommand::Survey(arguments),
             }
@@ -982,6 +1102,7 @@ impl Invocation {
             Self::Format(_) => Operation::Format,
             Self::Assets(_) => Operation::Assets,
             Self::Archive(_) => Operation::Archive,
+            Self::Evaluate(_) => Operation::Evaluate,
             Self::Init(_) => Operation::Init,
             Self::List(_) => Operation::List,
             Self::Run(_) => Operation::Run,
@@ -996,6 +1117,7 @@ impl Invocation {
             Self::NewChange(_) => Operation::NewChange,
             Self::NewDocument(_) => Operation::NewDocument,
             Self::NewRunbook(_) => Operation::NewRunbook,
+            Self::NewCommitment(_) => Operation::NewCommitment,
             Self::MigrateSurvey(_) => Operation::MigrateSurvey,
             Self::MigratePromote(_) => Operation::MigratePromote,
         }
@@ -1079,7 +1201,9 @@ impl Invocation {
             Self::Preflight(PreflightArgs { runbook }) => {
                 preflight::command(&runbook, store, streams)
             }
-            Self::Status(StatusArgs { change }) => commands::status(&change, store, streams),
+            Self::Status(StatusArgs { change, trusted }) => {
+                commands::status(&change, trusted.as_deref(), store, streams)
+            }
             Self::Sync(SyncArgs { change }) => commands::sync(&change, store, streams),
             // A missing `--diff` is named here, as `run` names a missing `--as`, rather than left to
             // clap's generic message: the bare form is kept free for a later view, and refusing it
@@ -1092,7 +1216,12 @@ impl Invocation {
                     exit::Outcome::OperationalFailure
                 }
             }
-            Self::Archive(ArchiveArgs { path, check, yes }) => commands::archive(
+            Self::Archive(ArchiveArgs {
+                path,
+                check,
+                yes,
+                trusted,
+            }) => commands::archive(
                 path.as_deref(),
                 if check {
                     commands::ArchiveMode::Check
@@ -1100,8 +1229,22 @@ impl Invocation {
                     commands::ArchiveMode::Perform
                 },
                 yes,
+                trusted.as_deref(),
                 streams,
             ),
+            Self::Evaluate(EvaluateArgs {
+                change,
+                stage,
+                again,
+                check,
+                trusted,
+            }) => match evaluate::Mode::of(change, stage.map(Into::into), again, check) {
+                Ok(mode) => evaluate::command(mode, trusted.as_deref(), store, streams),
+                Err(refusal) => {
+                    let _ = streams.failure(refusal);
+                    exit::Outcome::OperationalFailure
+                }
+            },
             Self::Init(InitArgs {
                 tools,
                 root,
@@ -1124,6 +1267,9 @@ impl Invocation {
             }) => commands::new_document(&kind, &path, &subject, streams),
             Self::NewRunbook(NewRunbookArgs { name, subject }) => {
                 commands::new_runbook(&name, subject.as_deref(), streams)
+            }
+            Self::NewCommitment(NewCommitmentArgs { name, subject }) => {
+                commands::new_commitment(&name, subject.as_deref(), streams)
             }
             Self::MigrateSurvey(MigrateSurveyArgs { path }) => {
                 commands::migrate_survey(path.as_deref(), streams)
@@ -1303,13 +1449,22 @@ mod tests {
             ("format", &["--check", "--json"]),
             ("assets", &["--json"]),
             ("init", &["--tools", "--root", "--name", "--json"]),
-            ("new", &["change", "document", "runbook"]),
+            ("new", &["change", "document", "runbook", "commitment"]),
             ("migrate", &["survey", "promote"]),
             ("preflight", &["--json", "--store"]),
             ("run", &["--as", "--check", "--json"]),
             ("show", &["--diff", "--json", "--store"]),
             ("get", &["validity", "registrations", "survey"]),
-            ("post", &["change", "runbook", "registration", "promotion"]),
+            (
+                "post",
+                &[
+                    "change",
+                    "runbook",
+                    "commitment",
+                    "registration",
+                    "promotion",
+                ],
+            ),
             ("put", &["project", "format"]),
             ("patch", &["archive"]),
             ("delete", &["registration"]),
@@ -1390,7 +1545,16 @@ mod tests {
             Operation::Validate => &["doc.html", "--strict"],
             Operation::Format => &["doc.html", "--check", "--fallback", "--upgrade-assets"],
             Operation::Assets => &["root"],
-            Operation::Archive => &["a-change", "--check", "--yes"],
+            Operation::Archive => &["a-change", "--check", "--yes", "--trusted", "origin/main"],
+            Operation::Evaluate => &[
+                "a-change",
+                "--stage",
+                "archive",
+                "--again",
+                "--check",
+                "--trusted",
+                "origin/main",
+            ],
             Operation::Init => &[
                 "--tools",
                 "none",
@@ -1403,7 +1567,7 @@ mod tests {
             Operation::List => &["--specs", "--runbooks", "--graph"],
             Operation::Run => &["release", "--as", "first", "--check", "--status", "first"],
             Operation::Preflight => &["release"],
-            Operation::Status => &["--change", "a-change"],
+            Operation::Status => &["--change", "a-change", "--trusted", "origin/main"],
             Operation::Sync => &["--change", "a-change"],
             Operation::Show => &["a-change", "--diff"],
             Operation::StoreAdd => &["an-id", "a/path"],
@@ -1413,6 +1577,7 @@ mod tests {
             Operation::NewChange => &["a-change", "--subject", "A subject"],
             Operation::NewDocument => &["proposal", "p.html", "--subject", "A subject"],
             Operation::NewRunbook => &["a-runbook", "--subject", "A subject"],
+            Operation::NewCommitment => &["a-commitment", "--subject", "A subject"],
             Operation::MigrateSurvey => &["source"],
             Operation::MigratePromote => &[
                 "plan.html",

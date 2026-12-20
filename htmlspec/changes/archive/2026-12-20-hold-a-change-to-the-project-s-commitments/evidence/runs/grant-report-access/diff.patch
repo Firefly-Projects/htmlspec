@@ -1,0 +1,54 @@
+diff --git a/htmlspec/changes/grant-report-access/design.html b/htmlspec/changes/grant-report-access/design.html
+index 2e4050a..ac44688 100644
+--- a/htmlspec/changes/grant-report-access/design.html
++++ b/htmlspec/changes/grant-report-access/design.html
+@@ -17,6 +17,16 @@
+         <p>A new permission, reports.view, lets its holder open the finance reports, and every analyst is granted it.</p>
+         <p data-field="rationale">Analysts need to read the reports themselves.</p>
+       </section>
++      <section class="decision" id="decision-the-service-enforces-reports-view" data-change="added" data-status="accepted">
++        <h3>The reports service decides who opens a report <span class="hs-id">decision-the-service-enforces-reports-view</span></h3>
++        <p>The service that holds the finance reports checks, on every request to open one, that the caller holds reports.view, before it reads the report, and refuses a caller who does not. It relies on no client having checked. task-2-1 builds the check and task-2-2 tests the refusal: this is where the change meets security 0.1.0's req-enforce-the-decision, and its req-test-the-refused-request for opening a report. The grant of reports.view is not yet covered by req-test-the-refused-request, req-name-who-may-act, or req-audit-each-grant, because who may perform the grant is not decided.</p>
++        <p data-field="rationale">The proposal says the change has no security impact, but granting analysts the finance reports changes who may reach them, which security 0.1.0 holds a change to. A check that only a client makes leaves the reports open to any caller that skips it.</p>
++      </section>
++      <section class="decision" id="decision-opening-a-report-is-measured" data-change="added" data-status="accepted">
++        <h3>Opening a report is measured, and its failures logged <span class="hs-id">decision-opening-a-report-is-measured</span></h3>
++        <p>Each request to open a finance report is counted and its duration recorded, and each failure to open one is logged with the operation and what failed. task-3-1 and task-3-2 build and test them: this is where the change meets telemetry 0.1.0's req-measure-each-operation and req-log-each-failure.</p>
++        <p data-field="rationale">Opening a report for a holder of reports.view is an operation the service performs on request, which telemetry 0.1.0 holds a change to measuring and logging.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/grant-report-access/tasks.html b/htmlspec/changes/grant-report-access/tasks.html
+index c790c5b..ad352bb 100644
+--- a/htmlspec/changes/grant-report-access/tasks.html
++++ b/htmlspec/changes/grant-report-access/tasks.html
+@@ -23,6 +23,28 @@
+           <p data-field="note">Open the reports to a holder of reports.view.</p>
+         </li>
+       </ul>
++      <h2>Refuse a caller without reports.view</h2>
++      <ul>
++        <li class="task" id="task-2-1" data-change="added" data-state="todo">
++          <h3>Check reports.view in the reports service <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In the reports service, under src/reports/, check on every request to open a finance report that the caller holds reports.view, before the report is read, and refuse the request when the caller does not.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="todo">
++          <h3>Test that a caller without reports.view is refused <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">A test beside the reports service under src/reports/: a caller who does not hold reports.view asks the service directly, with no client check in front of it, to open a finance report, and the service refuses and returns no part of the report. A second test opens the same report as an analyst.</p>
++        </li>
++      </ul>
++      <h2>Measure opening a report</h2>
++      <ul>
++        <li class="task" id="task-3-1" data-change="added" data-state="todo">
++          <h3>Count and time each request to open a report <span class="hs-id">task-3-1</span></h3>
++          <p data-field="note">In the reports service under src/reports/, count each request to open a finance report and record its duration. A test opens one report and reads the count raised by one and one duration recorded.</p>
++        </li>
++        <li class="task" id="task-3-2" data-change="added" data-state="todo">
++          <h3>Log each failure to open a report <span class="hs-id">task-3-2</span></h3>
++          <p data-field="note">In the reports service under src/reports/, log each failure to open a finance report in a line naming the operation and what failed. A test opens a report that cannot be read and reads the line.</p>
++        </li>
++      </ul>
+     </main>
+   </body>
+ </html>

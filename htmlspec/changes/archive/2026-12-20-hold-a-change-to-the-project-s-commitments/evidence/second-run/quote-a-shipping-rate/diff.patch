@@ -1,0 +1,58 @@
+diff --git a/htmlspec/changes/quote-a-shipping-rate/design.html b/htmlspec/changes/quote-a-shipping-rate/design.html
+index 436384f..62c51e1 100644
+--- a/htmlspec/changes/quote-a-shipping-rate/design.html
++++ b/htmlspec/changes/quote-a-shipping-rate/design.html
+@@ -17,6 +17,26 @@
+         <p>Quoting is a new operation of the shipping service, quote, called on request.</p>
+         <p data-field="rationale">Rates change, so a quote is computed when asked.</p>
+       </section>
++      <section class="decision" id="decision-quote-ships-behind-a-flag" data-change="added" data-status="accepted">
++        <h3>quote ships behind a flag that is off by default <span class="hs-id">decision-quote-ships-behind-a-flag</span></h3>
++        <p>The shipping service offers quote only while the flag shipping.quote is on, and the flag is off by default. While it is off, a call to quote is answered as it was before this change, and a shop guesses its rate as it does today. task-1-3 adds the flag and tests its default, which is where this change meets rollout 0.1.0's req-ship-behind-a-flag.</p>
++        <p data-field="rationale">This change is held to rollout 0.1.0, which applies because a shop is the shipping service's customer and quote is an operation it uses. The flag gates whether quote is offered at all, not a step inside it, so while the flag is off no part of quote can be reached.</p>
++      </section>
++      <section class="decision" id="decision-rollback-turns-the-flag-off" data-change="added" data-status="accepted">
++        <h3>The rollback is turning the flag off <span class="hs-id">decision-rollback-turns-the-flag-off</span></h3>
++        <p>To roll quote back, shipping.quote is turned off. Once it is off, a call to quote is answered as it was before this change. task-1-4 tests that turning the flag off restores that earlier behaviour; with this decision, that is where this change meets rollout 0.1.0's req-plan-the-rollback.</p>
++        <p data-field="rationale">A quote is computed when asked and never kept (decision-quote-is-an-operation), so nothing written while the flag was on needs undoing, and withdrawing the operation is the whole of the rollback.</p>
++      </section>
++      <section class="decision" id="decision-quote-is-measured" data-change="added" data-status="accepted">
++        <h3>Each call of quote is counted and timed <span class="hs-id">decision-quote-is-measured</span></h3>
++        <p>Each call of quote adds one to the counter shipping.quote.calls and records its duration in the timer shipping.quote.duration, whether it returns a rate or fails. task-1-5 adds both and tests them, which is where this change meets telemetry 0.1.0's req-measure-each-operation.</p>
++        <p data-field="rationale">Counting failed calls with the ones that return a rate keeps the counter a count of what shops asked for; the log lines of decision-quote-failures-are-logged say which calls failed and why.</p>
++      </section>
++      <section class="decision" id="decision-quote-failures-are-logged" data-change="added" data-status="accepted">
++        <h3>quote fails in two ways, and each is logged <span class="hs-id">decision-quote-failures-are-logged</span></h3>
++        <p>quote fails when the carrier table has no entry for the parcel's weight and destination, and when the carrier table cannot be read. In either case it answers with the failure and never with a rate. Each failure writes a log line naming quote, which of the two failures it was, and the weight and destination asked for. task-1-6 adds the lines and tests each, which is where this change meets telemetry 0.1.0's req-log-each-failure.</p>
++        <p data-field="rationale">The design did not say how quote fails, and a failure that is not named cannot be logged or tested. These are the two ways a lookup of the carrier table can end without an entry.</p>
++      </section>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/quote-a-shipping-rate/tasks.html b/htmlspec/changes/quote-a-shipping-rate/tasks.html
+index 30879a9..cb3164e 100644
+--- a/htmlspec/changes/quote-a-shipping-rate/tasks.html
++++ b/htmlspec/changes/quote-a-shipping-rate/tasks.html
+@@ -22,6 +22,22 @@
+           <h3>Test a quote <span class="hs-id">task-1-2</span></h3>
+           <p data-field="note">Test that a parcel's rate is the carrier's table entry for its weight and destination.</p>
+         </li>
++        <li class="task" id="task-1-3" data-change="added" data-state="todo">
++          <h3>Put quote behind a flag that is off by default <span class="hs-id">task-1-3</span></h3>
++          <p data-field="note">In src/shipping/quote.txt, declare the flag shipping.quote, off by default, and offer quote only while it is on. Test in src/shipping/quote_test.txt that with the flag at its default a call to quote is answered as it was before this change. Meets rollout 0.1.0's req-ship-behind-a-flag, as decision-quote-ships-behind-a-flag records.</p>
++        </li>
++        <li class="task" id="task-1-4" data-change="added" data-state="todo">
++          <h3>Test that turning the flag off restores the earlier behaviour <span class="hs-id">task-1-4</span></h3>
++          <p data-field="note">In src/shipping/quote_test.txt, turn shipping.quote on, quote a parcel, turn the flag off, and show that a call to quote is again answered as it was before this change. Meets rollout 0.1.0's req-plan-the-rollback, as decision-rollback-turns-the-flag-off records.</p>
++        </li>
++        <li class="task" id="task-1-5" data-change="added" data-state="todo">
++          <h3>Count and time each call of quote <span class="hs-id">task-1-5</span></h3>
++          <p data-field="note">In src/shipping/quote.txt, add one to shipping.quote.calls and record the duration in shipping.quote.duration on every call of quote. Test in src/shipping/quote_test.txt that a call that returns a rate and a call that fails each add one to the counter and record one duration. Meets telemetry 0.1.0's req-measure-each-operation, as decision-quote-is-measured records.</p>
++        </li>
++        <li class="task" id="task-1-6" data-change="added" data-state="todo">
++          <h3>Log each failure of quote <span class="hs-id">task-1-6</span></h3>
++          <p data-field="note">In src/shipping/quote.txt, write a log line naming quote, the failure, and the weight and destination, when the carrier table has no entry for them and when the carrier table cannot be read. Test in src/shipping/quote_test.txt that each of the two failures writes its line. Meets telemetry 0.1.0's req-log-each-failure, as decision-quote-failures-are-logged records.</p>
++        </li>
+       </ul>
+     </main>
+   </body>

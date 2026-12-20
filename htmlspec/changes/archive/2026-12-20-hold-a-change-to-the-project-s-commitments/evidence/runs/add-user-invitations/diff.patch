@@ -1,0 +1,134 @@
+diff --git a/htmlspec/changes/add-user-invitations/design.html b/htmlspec/changes/add-user-invitations/design.html
+index a95f9a3..9412a9e 100644
+--- a/htmlspec/changes/add-user-invitations/design.html
++++ b/htmlspec/changes/add-user-invitations/design.html
+@@ -22,6 +22,59 @@
+         <p>The invitation service checks that the caller is an administrator before it sends anything.</p>
+         <p data-field="rationale">The client is not trusted to check.</p>
+       </section>
++      <section class="decision" id="decision-the-invited-person-accepts" data-change="added" data-status="accepted">
++        <h3>The invited person accepts <span class="hs-id">decision-the-invited-person-accepts</span></h3>
++        <p>Only the person an invitation was sent to may accept it. The invitation carries a single-use token to the invited address, and presenting that token is how the person shows they receive mail there. Accepting grants the invited address access to the workspace, never an address the caller names.</p>
++        <p data-field="rationale">Accepting is the operation that grants the access, so it needs a named principal as much as inviting does, and receiving the invitation at the address is what the invitation can prove. Decided while applying the change: the proposal has the invitation grant access when the person accepts it, and the design did not say who may accept or how.</p>
++      </section>
++      <section class="decision" id="decision-the-service-checks-the-token" data-change="added" data-status="accepted">
++        <h3>The service checks the token <span class="hs-id">decision-the-service-checks-the-token</span></h3>
++        <p>The invitation service grants access only after it finds a pending invitation for the presented token. It refuses a token it does not hold and a token already accepted, and grants nothing when it refuses.</p>
++        <p data-field="rationale">The client is not trusted to check, for accepting as for inviting. Decided while applying the change.</p>
++      </section>
++      <section class="decision" id="decision-an-invitation-is-held-until-accepted" data-change="added" data-status="accepted">
++        <h3>An invitation is held until it is accepted <span class="hs-id">decision-an-invitation-is-held-until-accepted</span></h3>
++        <p>When the service sends an invitation it stores it: the workspace, the invited address, the administrator who invited, a digest of the token, and whether it is pending or accepted. The stored shape carries a version, and every reader checks the version before it reads the rest. Accepting marks the invitation accepted.</p>
++        <p data-field="rationale">Acceptance comes after the request that sent the invitation, so the service has to hold the invitation in between. Storing a digest rather than the token means a read of the store yields no token anyone could accept. Decided while applying the change: the design did not say how the invitation is held.</p>
++      </section>
++      <p>Accepting also gives the invited address the access the workspace already stores for a person an administrator adds by hand. The change writes that access and does not alter its shape.</p>
++      <p>A self-contained signed token, carrying the workspace and the address and stored nowhere, was considered for holding an invitation and rejected: nothing could mark it accepted, so the service could not refuse a second acceptance of it.</p>
++      <section class="decision" id="decision-each-grant-is-audited" data-change="added" data-status="accepted">
++        <h3>Each invitation and each acceptance is audited <span class="hs-id">decision-each-grant-is-audited</span></h3>
++        <p>Sending an invitation writes an audit record naming the administrator, the invited address, and the workspace. Accepting one writes an audit record naming the person who accepted, the workspace, and the access granted. Each record's stored shape carries a version its reader checks first. A refused request writes no audit record, because nothing changed; it is logged as a failure.</p>
++        <p data-field="rationale">Both operations alter who may reach the workspace. Decided while applying the change.</p>
++      </section>
++      <section class="decision" id="decision-each-operation-is-observed" data-change="added" data-status="accepted">
++        <h3>Each operation is measured and its failures logged <span class="hs-id">decision-each-operation-is-observed</span></h3>
++        <p>Inviting and accepting each count their calls and time their duration, under the names invitations.invite and invitations.accept. Each failure of either writes a log line naming the operation and what failed: a refused caller, an unknown or accepted token, or the sender or the store failing.</p>
++        <p data-field="rationale">These are the two operations the change adds to the service. Decided while applying the change, including the metric names.</p>
++      </section>
++      <section class="decision" id="decision-invitations-ship-behind-a-flag" data-change="added" data-status="accepted">
++        <h3>Invitations ship behind a flag <span class="hs-id">decision-invitations-ship-behind-a-flag</span></h3>
++        <p>Both endpoints sit behind the flag invitations, which is off by default. While it is off, each endpoint answers as it did before this change, as a route that does not exist, and sends, stores, and grants nothing.</p>
++        <p data-field="rationale">The change can merge and deploy without any customer seeing it. Decided while applying the change, including the flag's name.</p>
++      </section>
++      <section class="decision" id="decision-the-rollback-turns-the-flag-off" data-change="added" data-status="accepted">
++        <h3>The rollback turns the flag off <span class="hs-id">decision-the-rollback-turns-the-flag-off</span></h3>
++        <p>To roll back, turn invitations off. Customers then see the earlier behaviour: no one can invite or accept, and an administrator adds a person by hand, as today. A person who already accepted keeps their access, as a person added by hand would. A pending invitation cannot be accepted while the flag is off, and can be again if the flag is turned back on.</p>
++        <p data-field="rationale">Turning a flag off needs no deploy, so it is the fastest way back to the earlier behaviour. Decided while applying the change.</p>
++      </section>
++      <h2>Not decided yet</h2>
++      <p>The stages of the rollout, and who widens each stage, are not named. rollout 0.1.0's req-stage-the-rollout asks a customer-facing feature for both. They are the change owner's to name, and no task starts until they are.</p>
++      <h2>Where the change meets its commitments</h2>
++      <ul>
++        <li>persistence 0.1.0's req-round-trip-each-persisted-type: the stored invitation's round trip in task-2-2, and the audit records' round trip in task-4-2.</li>
++        <li>persistence 0.1.0's req-version-the-stored-shape: decision-an-invitation-is-held-until-accepted and decision-each-grant-is-audited version both shapes; task-2-1 and task-4-1 make their readers check the version, and task-2-2 tests that check.</li>
++        <li>rollout 0.1.0's req-ship-behind-a-flag: decision-invitations-ship-behind-a-flag, built by task-0-1.</li>
++        <li>rollout 0.1.0's req-stage-the-rollout: not met yet; see Not decided yet.</li>
++        <li>rollout 0.1.0's req-plan-the-rollback: decision-the-rollback-turns-the-flag-off, tested by task-6-1.</li>
++        <li>security 0.1.0's req-name-who-may-act: decision-administrators-invite for inviting, and decision-the-invited-person-accepts for accepting.</li>
++        <li>security 0.1.0's req-enforce-the-decision: decision-the-service-checks, built by task-1-2, and decision-the-service-checks-the-token, built by task-3-2.</li>
++        <li>security 0.1.0's req-test-the-refused-request: task-1-4 for inviting, and task-3-4 for accepting.</li>
++        <li>security 0.1.0's req-audit-each-grant: decision-each-grant-is-audited, written by task-4-1 and tested by task-4-2.</li>
++        <li>telemetry 0.1.0's req-measure-each-operation: decision-each-operation-is-observed, built and tested by task-5-1.</li>
++        <li>telemetry 0.1.0's req-log-each-failure: decision-each-operation-is-observed, built and tested by task-5-2.</li>
++      </ul>
+     </main>
+   </body>
+ </html>
+diff --git a/htmlspec/changes/add-user-invitations/tasks.html b/htmlspec/changes/add-user-invitations/tasks.html
+index 58d9497..eb988d9 100644
+--- a/htmlspec/changes/add-user-invitations/tasks.html
++++ b/htmlspec/changes/add-user-invitations/tasks.html
+@@ -14,6 +14,10 @@
+     <main>
+       <h2>Tasks</h2>
+       <ul>
++        <li class="task" id="task-0-1" data-change="added" data-state="todo">
++          <h3>Put invitations behind a flag that is off by default <span class="hs-id">task-0-1</span></h3>
++          <p data-field="note">In src/invitations/flag.txt, the flag invitations, off by default. Both endpoints in src/invitations/endpoint.txt check it before anything else and, while it is off, answer as a route that does not exist. It comes first so that every later task merges with the feature off.</p>
++        </li>
+         <li class="task" id="task-1-1" data-change="added" data-state="todo">
+           <h3>Add the invitation endpoint <span class="hs-id">task-1-1</span></h3>
+           <p data-field="note">Add the endpoint that takes an address and sends an invitation, in src/invitations/endpoint.txt.</p>
+@@ -26,6 +30,54 @@
+           <h3>Test that an invitation is sent <span class="hs-id">task-1-3</span></h3>
+           <p data-field="note">Test that an administrator's invitation reaches the address.</p>
+         </li>
++        <li class="task" id="task-1-4" data-change="added" data-state="todo">
++          <h3>Test that a caller who is not an administrator is refused <span class="hs-id">task-1-4</span></h3>
++          <p data-field="note">In src/invitations/service-test.txt: a caller who is not an administrator of the workspace asks to invite a person, and the service refuses, sending, storing, and auditing nothing.</p>
++        </li>
++        <li class="task" id="task-2-1" data-change="added" data-state="todo">
++          <h3>Store each invitation in a versioned shape <span class="hs-id">task-2-1</span></h3>
++          <p data-field="note">In src/invitations/store.txt, the stored invitation: its version, the workspace, the invited address, the administrator who invited, a digest of the token, and whether it is pending or accepted. The service in src/invitations/service.txt writes it when it sends the invitation. The reader checks the version before it reads the rest, and refuses a version it does not know.</p>
++        </li>
++        <li class="task" id="task-2-2" data-change="added" data-state="todo">
++          <h3>Test the stored invitation's round trip <span class="hs-id">task-2-2</span></h3>
++          <p data-field="note">In src/invitations/store-test.txt: an invitation written and read back is unchanged, and a record carrying a version the reader does not know is refused before the rest is read.</p>
++        </li>
++        <li class="task" id="task-3-1" data-change="added" data-state="todo">
++          <h3>Add the acceptance endpoint <span class="hs-id">task-3-1</span></h3>
++          <p data-field="note">In src/invitations/endpoint.txt, the endpoint POST /invitations/accept, which takes a token and calls the invitation service.</p>
++        </li>
++        <li class="task" id="task-3-2" data-change="added" data-state="todo">
++          <h3>Accept only the token of a pending invitation <span class="hs-id">task-3-2</span></h3>
++          <p data-field="note">In src/invitations/service.txt, find the pending invitation whose digest matches the token, refuse a token it does not hold and one already accepted, give the invited address access to the workspace, and mark the invitation accepted.</p>
++        </li>
++        <li class="task" id="task-3-3" data-change="added" data-state="todo">
++          <h3>Test that accepting grants access <span class="hs-id">task-3-3</span></h3>
++          <p data-field="note">In src/invitations/accept-test.txt: presenting the token from an administrator's invitation gives the invited address access to the workspace.</p>
++        </li>
++        <li class="task" id="task-3-4" data-change="added" data-state="todo">
++          <h3>Test that an unknown or used token is refused <span class="hs-id">task-3-4</span></h3>
++          <p data-field="note">In src/invitations/service-test.txt: a token the service does not hold, and a token already accepted, are each refused, and no access is granted.</p>
++        </li>
++        <li class="task" id="task-4-1" data-change="added" data-state="todo">
++          <h3>Write an audit record for each invitation and each acceptance <span class="hs-id">task-4-1</span></h3>
++          <p data-field="note">In src/invitations/audit.txt, a versioned audit record naming who acted, the person, the workspace, and the access, written by the service in src/invitations/service.txt when it sends an invitation and when it grants access. The reader checks the version before it reads the rest.</p>
++        </li>
++        <li class="task" id="task-4-2" data-change="added" data-state="todo">
++          <h3>Test the audit records <span class="hs-id">task-4-2</span></h3>
++          <p data-field="note">In src/invitations/audit-test.txt: after an invitation and its acceptance, both audit records read back unchanged and name who acted and what changed, and a refused request leaves no record.</p>
++        </li>
++        <li class="task" id="task-5-1" data-change="added" data-state="todo">
++          <h3>Measure inviting and accepting <span class="hs-id">task-5-1</span></h3>
++          <p data-field="note">In src/invitations/telemetry.txt, a call counter and a duration timer for invitations.invite and for invitations.accept. src/invitations/telemetry-test.txt reads both after a call of each operation.</p>
++        </li>
++        <li class="task" id="task-5-2" data-change="added" data-state="todo">
++          <h3>Log each failure of inviting and accepting <span class="hs-id">task-5-2</span></h3>
++          <p data-field="note">In src/invitations/telemetry.txt, a log line naming the operation and what failed, for a refused caller, an unknown or accepted token, and the sender or the store failing. src/invitations/telemetry-test.txt finds the line when the sender is down.</p>
++        </li>
++        <li class="task" id="task-6-1" data-change="added" data-state="todo">
++          <h3>Test that turning the flag off restores the earlier behaviour <span class="hs-id">task-6-1</span></h3>
++          <p data-field="note">In src/invitations/flag-test.txt: with invitations off, POST /invitations and POST /invitations/accept each answer as a route that does not exist, and nothing is sent, stored, or granted.</p>
++        </li>
+       </ul>
+     </main>
+   </body>

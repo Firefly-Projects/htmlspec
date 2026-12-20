@@ -1,0 +1,26 @@
+$ cd w/460bd49e && tools/d/htmlspec status --change quote-a-shipping-rate
+  present proposal.html
+  present design.html
+  present tasks.html
+  absent  specification.html
+  0 of 6 task(s) done or dropped
+  commitments: 4 held at origin/HEAD (81faf73f65d2), read from Git and never from the working tree
+  apply evaluation: unmet (attempt 2 of 2)
+    unmet: rollout's check verify-the-rollout-is-staged is answered no: The design still names no stage of the rollout and no one who widens a stage. Which shops each stage reaches and who widens it are facts the person holds, so this stays no until they give them.
+    persistence 0.1.0: not applicable: persistence 0.1.0 applies to a change that adds or alters a type the service writes to storage and reads back later. This change stores nothing: decision-quote-is-an-operation computes a quote when it is asked, and task-1-1 and task-1-2 add and test a lookup of the carrier table, which is only read. The revisions since attempt 1 add none: the service reads the flag shipping.quote and never writes it (decision-quote-ships-behind-a-flag), and the metrics and log lines of decision-quote-is-measured and decision-quote-failures-are-logged are written and never read back by the service.
+    rollout 0.1.0: unmet
+      applies: rollout 0.1.0 applies to a change that adds something a customer sees or uses. The proposal says a shop can ask for the rate of a parcel before it ships; the shop is the shipping service's customer, and quote, added by decision-quote-is-an-operation and task-1-1, is a new operation it uses.
+      yes            Is the feature behind a flag that is off by default? (verify-the-feature-is-flagged): decision-quote-ships-behind-a-flag offers quote only while the flag shipping.quote is on and makes the flag off by default, and task-1-3 adds the flag in src/shipping/quote.txt and tests in src/shipping/quote_test.txt that at its default a call to quote is answered as it was before this change. Met by decision-quote-ships-behind-a-flag, task-1-3.
+      no             Does the rollout name its stages and who widens each? (verify-the-rollout-is-staged): The design still names no stage of the rollout and no one who widens a stage. Which shops each stage reaches and who widens it are facts the person holds, so this stays no until they give them.
+      yes            Is there a rollback, with a test that it works? (verify-the-rollback-is-planned): decision-rollback-turns-the-flag-off states the rollback, turning shipping.quote off, and task-1-4 tests in src/shipping/quote_test.txt that turning the flag off after a quote restores the earlier behaviour. Met by decision-rollback-turns-the-flag-off, task-1-4.
+    security 0.1.0: not applicable: security 0.1.0 applies to a change that adds or alters an operation through which someone gains, loses, or uses access to a resource: a grant, an invitation, a permission, or a role. quote takes a parcel's weight and destination and returns a rate; it grants, revokes, and checks no one's access, and the proposal, the design, and the tasks name no permission or role. The flag of decision-quote-ships-behind-a-flag decides whether quote is offered at all, not who may reach a resource, and the change adds no operation that turns it. The commitment excludes a change that alters no one's access, such as a change to a calculation, and a rate lookup is that.
+    telemetry 0.1.0: met
+      applies: telemetry 0.1.0 applies to a change that adds an operation a service performs on request. decision-quote-is-an-operation adds quote, a new operation of the shipping service called on request, and task-1-1 adds it.
+      yes            Does each new service operation emit a metric? (verify-each-operation-emits-a-metric): quote is the one new operation. decision-quote-is-measured counts each call in shipping.quote.calls and times it in shipping.quote.duration, and task-1-5 adds both in src/shipping/quote.txt and tests in src/shipping/quote_test.txt that a call that returns a rate and one that fails each add one to the count and record one duration. Met by decision-quote-is-measured, task-1-5.
+      yes            Is each failure of a new operation logged? (verify-each-failure-is-logged): decision-quote-failures-are-logged names quote's two failures, no entry in the carrier table for the weight and destination and the carrier table unreadable, and task-1-6 logs each with quote's name, the failure, and the weight and destination in src/shipping/quote.txt, and tests in src/shipping/quote_test.txt that each writes its line. Met by decision-quote-failures-are-logged, task-1-6.
+  archive evaluation: not evaluated: the stage has no attempt
+    persistence 0.1.0: not evaluated
+    rollout 0.1.0: not evaluated
+    security 0.1.0: not evaluated
+    telemetry 0.1.0: not evaluated
+exit 0

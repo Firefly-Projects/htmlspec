@@ -27,6 +27,7 @@ pub enum Operation {
     Format,
     Assets,
     Archive,
+    Evaluate,
     Init,
     List,
     Run,
@@ -41,6 +42,7 @@ pub enum Operation {
     NewChange,
     NewDocument,
     NewRunbook,
+    NewCommitment,
     MigrateSurvey,
     MigratePromote,
 }
@@ -113,11 +115,12 @@ const THE_VERBS_SEND_NOTHING: &str = "Both spellings run the same operation, wit
 
 impl Operation {
     /// Every operation, in the order the command line's help lists them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Validate,
         Self::Format,
         Self::Assets,
         Self::Archive,
+        Self::Evaluate,
         Self::Init,
         Self::List,
         Self::Run,
@@ -132,6 +135,7 @@ impl Operation {
         Self::NewChange,
         Self::NewDocument,
         Self::NewRunbook,
+        Self::NewCommitment,
         Self::MigrateSurvey,
         Self::MigratePromote,
     ];
@@ -143,6 +147,7 @@ impl Operation {
             Self::Format => &["format"],
             Self::Assets => &["assets"],
             Self::Archive => &["archive"],
+            Self::Evaluate => &["evaluate"],
             Self::Init => &["init"],
             Self::List => &["list"],
             Self::Run => &["run"],
@@ -157,6 +162,7 @@ impl Operation {
             Self::NewChange => &["new", "change"],
             Self::NewDocument => &["new", "document"],
             Self::NewRunbook => &["new", "runbook"],
+            Self::NewCommitment => &["new", "commitment"],
             Self::MigrateSurvey => &["migrate", "survey"],
             Self::MigratePromote => &["migrate", "promote"],
         }
@@ -184,10 +190,14 @@ impl Operation {
             Self::NewChange => (Verb::Post, "change"),
             Self::NewDocument => (Verb::Post, "document"),
             Self::NewRunbook => (Verb::Post, "runbook"),
+            Self::NewCommitment => (Verb::Post, "commitment"),
             Self::StoreAdd => (Verb::Post, "registration"),
             Self::Run => (Verb::Post, "run"),
             // With `--staged` it puts a project where there was none.
             Self::MigratePromote => (Verb::Post, "promotion"),
+            // Each run creates an attempt that was not there; `--check` writes nothing, as `put format
+            // --check` does.
+            Self::Evaluate => (Verb::Post, "evaluation"),
             // A second run leaves the tree as the first did: measured, task 1.2.
             Self::Init => (Verb::Put, "project"),
             Self::Format => (Verb::Put, "format"),
@@ -345,29 +355,31 @@ mod tests {
                 Operation::Format => 1,
                 Operation::Assets => 2,
                 Operation::Archive => 3,
-                Operation::Init => 4,
-                Operation::List => 5,
-                Operation::Run => 6,
-                Operation::Preflight => 7,
-                Operation::Status => 8,
-                Operation::Sync => 9,
-                Operation::Show => 10,
-                Operation::StoreAdd => 11,
-                Operation::StoreList => 12,
-                Operation::StoreRemove => 13,
-                Operation::Instructions => 14,
-                Operation::NewChange => 15,
-                Operation::NewDocument => 16,
-                Operation::NewRunbook => 17,
-                Operation::MigrateSurvey => 18,
-                Operation::MigratePromote => 19,
+                Operation::Evaluate => 4,
+                Operation::Init => 5,
+                Operation::List => 6,
+                Operation::Run => 7,
+                Operation::Preflight => 8,
+                Operation::Status => 9,
+                Operation::Sync => 10,
+                Operation::Show => 11,
+                Operation::StoreAdd => 12,
+                Operation::StoreList => 13,
+                Operation::StoreRemove => 14,
+                Operation::Instructions => 15,
+                Operation::NewChange => 16,
+                Operation::NewDocument => 17,
+                Operation::NewRunbook => 18,
+                Operation::NewCommitment => 19,
+                Operation::MigrateSurvey => 20,
+                Operation::MigratePromote => 21,
             };
             assert_eq!(
                 placed, index,
                 "{operation:?} is out of its place in the list"
             );
         }
-        assert_eq!(Operation::ALL.len(), 20);
+        assert_eq!(Operation::ALL.len(), 22);
     }
 
     /// No two operations share an OpenSpec spelling, so each spelling runs one operation.
@@ -425,9 +437,11 @@ mod tests {
                 Operation::NewChange => (Verb::Post, "change"),
                 Operation::NewDocument => (Verb::Post, "document"),
                 Operation::NewRunbook => (Verb::Post, "runbook"),
+                Operation::NewCommitment => (Verb::Post, "commitment"),
                 Operation::StoreAdd => (Verb::Post, "registration"),
                 Operation::Run => (Verb::Post, "run"),
                 Operation::MigratePromote => (Verb::Post, "promotion"),
+                Operation::Evaluate => (Verb::Post, "evaluation"),
                 Operation::Init => (Verb::Put, "project"),
                 Operation::Format => (Verb::Put, "format"),
                 Operation::Archive => (Verb::Patch, "archive"),

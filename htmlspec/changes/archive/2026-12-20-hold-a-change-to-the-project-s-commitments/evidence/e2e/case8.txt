@@ -1,0 +1,24 @@
+# For each stage and each attempt: its sha256 now, the digest this log recorded, and each seal of it.
+declare -A recorded=(
+  [apply/1]=1548d285f408b2d279619b95ade07f066e5325721bd82379deda50684d1fc5a7
+  [apply/2]=54c5c4821f89438815dce0cadf648a5964abdbc48d5013d0a587948b4c8a6650
+  [apply/3]=b2fc1143e16c718a6c77f97f05148cc8665b6560253506aed420512266809bc2
+  [archive/1]=617cacb2aa6d3c4d65791df6279cada128a0bc82c19f78e02959ac4bfbf36e49
+  [archive/2]=86a2df74a62cdf2724b18c1a8a923bd20b6811b453bbf7cdbf9e9ba3d2043855
+  [archive/3]=fc60d437d4fc8b273a761f4e98f65d16b63ad6caf6367bf1cb967695496c8368
+)
+E=htmlspec/changes/add-user-invitations/evaluations
+for stage in apply archive; do
+  last=$(ls $E/$stage | sed 's/\.json$//' | sort -n | tail -1)
+  for n in $(seq 1 $last); do
+    now=$(shasum -a 256 $E/$stage/$n.json | cut -c1-64)
+    seals=""
+    [ $n -lt $last ] && for m in $(seq $((n + 1)) $last); do
+      s=$(jq -r --argjson n $n '.sealed[] | select(.attempt == $n) | .digest' $E/$stage/$m.json | sed 's/^sha256://')
+      [ "$s" = "$now" ] && seals="$seals $m:same" || seals="$seals $m:DIFFERS"
+    done
+    rec_d=${recorded[$stage/$n]:-none}
+    [ "$rec_d" = "$now" ] && r=same || r=$([ "$rec_d" = none ] && echo "none, current" || echo DIFFERS)
+    echo "$stage/$n.json $now recorded:$r sealed-by:${seals:- none}"
+  done
+done
