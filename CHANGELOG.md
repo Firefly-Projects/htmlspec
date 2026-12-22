@@ -7,6 +7,64 @@ find it. That check also requires every archived change to record the version it
 in, in a `VERSION` file beside its documents. Prose inside an entry is not parsed — a
 changelog exists to be read by a person.
 
+## 1.6.0 — stop writing the agents file
+
+A minor release. htmlspec no longer writes `AGENTS.md`. `init` installs the same workflows for
+Claude Code, Codex, Cursor, and Pi as skills and commands, as it already did, and leaves
+`AGENTS.md` exactly as it finds it — absent, hand-written, or holding a block an earlier release
+left there — under every selection: a bare run, the prompt, `--tools all`, and `--tools agents`.
+Where the project root's `AGENTS.md` holds a block htmlspec once wrote, `init` recommends removing
+it in one note naming its size, the release that wrote it, and the lines to delete; it never edits
+the file to act on that, and the note never changes `init`'s outcome. `htmlspec migrate` follows
+the same rule: a survey still lists an `AGENTS.md` it finds, a plan accounts for it as dropped,
+"left as it is, outside htmlspec", and promotion refuses a staging location that holds one
+beneath the entries it moves, at any depth, never following a symlink to decide it. Where a
+change's evidence itself holds a file named `AGENTS.md`, the workflow stops and asks the person
+before staging it, since carrying it or dropping it both break a rule the program keeps. A
+successful promotion gives the destination's root `AGENTS.md` the same kind of note, for a block
+either htmlspec or OpenSpec left there.
+
+What does not change: what Claude Code, Codex, Cursor, and Pi receive, or how they are detected;
+the workflow bodies, other than the migrate workflow's lines on `AGENTS.md`; `htmlspec
+instructions <stage>`, which prints any workflow on demand and is how an agent that reads only
+`AGENTS.md`, such as Jules or Aider, reaches one; and every operation, flag, exit code, and
+payload field.
+
+- **The `agents` tool is gone from the table.** htmlspec supports four tools now: Claude Code,
+  Codex, Cursor, and Pi. The delivery kind that wrote a marked region into a shared file is
+  removed with it, so htmlspec writing `AGENTS.md` is no longer a state the program can express.
+  `AGENTS.md` is evidence of nothing: a project whose only sign of a tool was that file now
+  detects none, and a bare `init` says so, as it does for an empty project.
+- **`init` recommends removing a leftover block.** A read-only check, reached only from `init`
+  and from a successful `migrate promote`, reads the project root's `AGENTS.md` for this alone. It
+  never refreshes, rewrites, removes, or validates the block, and a file it cannot read gives no
+  note and no failure.
+- **`--tools agents` is still accepted, and writes nothing.** It is a withdrawn value: it selects
+  no tool, prints one line saying so, and exits 0. A script naming `claude,agents` keeps working
+  and installs for Claude Code.
+- **`--tools all` means the four supported tools**, and the prompt offers exactly those four rows.
+- **Migration never writes, moves, deletes, or carries an `AGENTS.md`.** The survey still
+  enumerates one it finds; the plan accounts for it as `dropped`; and promotion refuses a staging
+  location holding one beneath the entries it moves, at any depth, naming each path and never
+  following a symlink to decide it — a symlink itself named `AGENTS.md` is refused too. An
+  `AGENTS.md` beside the staged project, which promotion never moves, is not refused. Where a
+  change's own evidence holds a file named `AGENTS.md`, the migrate workflow stops and asks the
+  person before staging it, rather than guessing between carrying it and dropping it.
+- **The contract.** project-bootstrap withdraws "Instructions installed in a shared file are
+  confined to a marked region" and gains "Bootstrapping never writes AGENTS.md". project-migration
+  gains "Migration never writes, moves, or deletes AGENTS.md".
+- **This repository's release runbook, at 0.6.2.** `task-regenerate-the-instructions`'s reason for
+  not using `--tools all` is corrected: `all` still installs for Cursor, a tool this repository
+  does not use, and no longer appends anything to this repository's hand-authored `AGENTS.md`.
+
+**Upgrading.** Upgrading the binary is enough. A block an earlier release wrote into your
+`AGENTS.md` is left exactly as it is, at the release that wrote it, and `init` now says how to
+delete it by hand — htmlspec never edits the file. A script naming `agents` among your tools keeps
+working and prints the withdrawn value's note instead of writing anything. An agent that reads
+only `AGENTS.md` reaches a workflow through `htmlspec instructions <stage>`, and you may say so in
+your own `AGENTS.md` if you wish — htmlspec writes nothing there either way. A migration plan now
+accounts for an `AGENTS.md` the survey finds as `dropped`, "left as it is, outside htmlspec".
+
 ## 1.5.0 — hold a change to the project's commitments
 
 A minor release. A project could state what it promises, and could not state a standard every

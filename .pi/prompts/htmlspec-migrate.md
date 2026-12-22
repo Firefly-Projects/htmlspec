@@ -2,7 +2,7 @@
 description: Bring an existing OpenSpec project into html-spec — survey what it holds, read what each document does, plan every entity's destination, then stage and promote the whole project. Use once, on a project that is not html-spec yet.
 allowed-tools: Bash(htmlspec:*), Read, Write, Edit, Glob, Grep
 argument-hint: [the OpenSpec project to migrate, or nothing to infer it]
-generatedBy: htmlspec 1.5.0
+generatedBy: htmlspec 1.6.0
 ---
 
 Bring an existing OpenSpec project into html-spec.
@@ -96,12 +96,25 @@ shape the source used and record that you did.
 | `VERSION` | `VERSION`, carried unchanged | The archival gate reads the version a change records and never derives one from a directory name |
 | `.openspec.yaml` | `follows:` becomes the change's `FOLLOWS`, holding the value as the source wrote it. The file is a plan entity like any other. `created:` maps to no field, and the date crosses only inside the file, where the plan carries the file | project-migration's "A source change's own configuration is surveyed, and its predecessor becomes its declaration", and artifact-kinds' "A change states the change it follows". The destination records no creation date, because no command depends on one. See "A change's own configuration" below |
 | `config.yaml` context, rules | *nothing* | The declaration carries no authoring rules or project context, so there is nowhere for this to go |
-| `evidence/**` | `evidence/**`, byte-identical | Evidence is worth having because nobody edited it. artifact-kinds' "A change's evidence is kept in the change and is not one of its documents" makes it a record rather than a document, so `validate`, `format`, and promotion's checks pass over it, HTML at an earlier contract version included |
+| `evidence/**` | `evidence/**`, byte-identical — **except** a file inside it named `AGENTS.md`, any case: stop and ask the person before staging that evidence | Evidence is worth having because nobody edited it. artifact-kinds' "A change's evidence is kept in the change and is not one of its documents" makes it a record rather than a document, so `validate`, `format`, and promotion's checks pass over it, HTML at an earlier contract version included |
 | generated agent instructions | *not migrated* | `htmlspec init` writes its own from the compiled workflow set |
+| `AGENTS.md`, anywhere in the source, other than inside a change's `evidence/**` | *left as it is* | project-migration's "Migration never writes, moves, or deletes AGENTS.md" |
 
 **Every row where the contract is silent is a row you must not decide permanently.** Preserve
 the source's shape, record the choice in the plan as yours, and say that a later change whose
 subject is that layout can settle it.
+
+**An evidence file named `AGENTS.md`, in any case, is a conflict you cannot settle alone.**
+Evidence crosses byte-identical, and a staged project holding a file named `AGENTS.md`, at any
+depth beneath `htmlspec/`, refuses promotion. Both rules are accepted requirements, and an
+evidence file with that name satisfies neither disposition: carrying it as-is stages a file
+named `AGENTS.md` and promotion refuses it, and leaving it out, renaming it, or converting it
+breaks the evidence's byte-identical promise. **Stop before staging that evidence and ask the
+person.** Say which change's evidence holds the file and where. Only the person can choose —
+for example, to rename it before it is staged, to leave it out of what crosses, or to accept
+that this one change's evidence cannot be carried whole. Record whichever they choose as a
+`dropped` or `carried` disposition with their reason, the same as any other choice this
+workflow is not the one to make.
 
 ## Carry each distinction the destination can express
 
@@ -342,6 +355,19 @@ A disposition is one of four words:
 
 A reason may be a `reason:` note or, on a task whose `data-state` is `dropped`, the task's own
 `data-field="reason"` paragraph. Either is read.
+
+**An `AGENTS.md` outside a change's `evidence/**` is always `dropped`**, with the reason "left
+as it is, outside htmlspec". It is never converted, folded, or carried, and it is never staged:
+a staged project holding one, at any depth, refuses promotion. project-migration's "Migration
+never writes, moves, or deletes AGENTS.md" is why.
+
+**An `AGENTS.md` inside a change's `evidence/**` is the one case this disposition does not
+decide for you.** It cannot be `dropped` the way the rule above drops one, because dropping it
+would still leave the evidence incomplete, and it cannot be carried byte-identical either,
+because a staged `AGENTS.md` refuses promotion whatever disposition the plan gives it. Stop and
+ask the person before staging that evidence, as the mapping table says. Record what they chose
+as the disposition, with their choice as the reason, not "left as it is, outside htmlspec" —
+that reason is only ever true of the ordinary case this paragraph carves out.
 
 **Distinguish empty from dropped.** "This field carried nothing in the source" and "this field
 carried something and it is gone" are different facts about the project a contributor is

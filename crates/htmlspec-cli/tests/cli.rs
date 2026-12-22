@@ -709,6 +709,33 @@ fn init_does_not_block_when_no_terminal_is_attached() {
         .is_file());
 }
 
+/// The design's fourth decision: a project whose only candidate evidence is `AGENTS.md`
+/// detects no tool. A bare `init` with no terminal says so, installs nothing, and leaves
+/// the file untouched.
+#[test]
+fn a_bare_init_beside_only_an_agents_file_detects_nothing() {
+    let scratch = Scratch::new("init-agents-only");
+    std::fs::write(scratch.path("AGENTS.md"), "# My notes\n\nMine.\n").expect("written");
+
+    let (code, _out, err) = run_in(&scratch.0, &["init"]);
+    assert_eq!(code, SUCCESS, "{err}");
+    assert!(
+        err.contains("no AI coding tool directories were detected"),
+        "{err}"
+    );
+    for tool in [".claude", ".codex", ".cursor", ".pi"] {
+        assert!(
+            !scratch.path(tool).exists(),
+            "{tool} was created although nothing was detected"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(scratch.path("AGENTS.md")).expect("readable"),
+        "# My notes\n\nMine.\n",
+        "a bare init changed the hand-written AGENTS.md"
+    );
+}
+
 /// Structured output suppresses the prompt and keeps stdout parseable.
 #[test]
 fn init_with_structured_output_does_not_prompt() {

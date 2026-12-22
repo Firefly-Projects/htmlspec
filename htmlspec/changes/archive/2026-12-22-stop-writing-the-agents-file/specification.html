@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <meta content="1.0.0" name="htmlspec-version">
+    <meta content="specification" name="htmlspec-kind">
+    <title>Stop writing the agents file</title>
+    <style>
+      @layer htmlspec-fallback {
+        body { margin: 0; padding: 2rem max(1rem, calc((100% - 44rem) / 2)); background: #fdfcfa; color: #1a1a1a; font-family: Charter, Georgia, "Times New Roman", Times, serif; font-size: 1.0625rem; line-height: 1.55; }
+        code, kbd, samp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; }
+        pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.8rem; line-height: 1.45; background: #f2efe9; border-left: 2px solid #d6d2ca; padding: 0.7rem 0.9rem; margin: 0.4rem 0; overflow-x: auto; }
+        .hs-skip-link { position: absolute; left: -9999px; top: 0; }
+        .hs-skip-link:focus { left: 1.5rem; top: 1.5rem; }
+      }
+    </style>
+    <link href="../../../assets/sha256-03627137bcbb81c9/htmlspec.css" rel="stylesheet">
+    <link href="../../../assets/sha256-04ac9a24fc436a87/htmlspec-print.css" media="print" rel="stylesheet">
+  </head>
+  <body>
+    <a class="hs-skip-link" href="#hs-content">Skip to content</a>
+    <div class="hs-page">
+      <header class="hs-masthead">
+        <h1>Stop writing the agents file</h1>
+        <p>What this change established. htmlspec no longer writes <code>AGENTS.md</code>, under any selection, in <code>init</code> or in <code>migrate</code>. The <code>agents</code> tool and the delivery kind that wrote a marked region into a shared file are removed from the tool table, so the write is no longer a state the program can express. A read-only check, reached only from <code>init</code> and from a successful <code>migrate promote</code>, reads the project root's <code>AGENTS.md</code> for one purpose: to recommend removing a block an earlier release of htmlspec or of OpenSpec left there, naming its size, the release that wrote it, and the lines to delete. It never edits the file, and the note never changes the operation's outcome. <code>--tools agents</code> is still accepted, as a withdrawn value that selects no tool and says so in one line. Migration's survey still lists an <code>AGENTS.md</code> it finds; the plan accounts for it as <code>dropped</code>, "left as it is, outside htmlspec"; and promotion refuses a staged project that holds one, at any depth. The change modifies two requirements of project-bootstrap, withdraws one, and adds one; and adds one requirement to project-migration. The element contract stays at 1.0.0.</p>
+        <dl class="hs-meta">
+          <dt>Kind</dt>
+          <dd><span class="hs-kind">specification</span></dd>
+          <dt>Contract</dt>
+          <dd>1.0.0</dd>
+          <dt>Subject</dt>
+          <dd>Stop writing the agents file</dd>
+        </dl>
+      </header>
+      <nav class="hs-nav" aria-label="Document sections">
+        <h2>Contents</h2>
+        <ul>
+          <li><a href="#hs-project-bootstrap">project-bootstrap</a></li>
+          <li><a href="#hs-project-migration">project-migration</a></li>
+          <li><a href="#hs-evidence">Evidence</a></li>
+          <li><a href="#hs-verification">Verification</a></li>
+        </ul>
+      </nav>
+      <main class="hs-main" id="hs-content">
+        <section id="hs-project-bootstrap">
+          <h2>project-bootstrap</h2>
+          <section class="requirement" id="req-instructions-installed-in-a-shared-file-are-confined-to-a-marked-region" data-change="removed">
+            <h3>Instructions installed in a shared file are confined to a marked region <span class="hs-id">req-instructions-installed-in-a-shared-file-are-confined-to-a-marked-region</span></h3>
+            <p>Where a tool reads its instructions from a file the contributor also writes, the bootstrap operation SHALL confine what it writes to a region marked at both ends, and on a repeated run SHALL rewrite only that region.</p>
+            <p>Where the region is absent, the operation SHALL add it. Where the file's markers are incomplete, the operation SHALL report that and write nothing to that file, because a region whose end cannot be located cannot be replaced without risking the contributor's own text.</p>
+            <p data-field="note"><strong>Reason</strong>: htmlspec no longer writes into any file the contributor also writes. The <code>agents</code> tool and the <code>SingleFile</code> delivery kind this requirement describes are removed, so there is no row left that could be given them, and this requirement describes a write the program can no longer make. "Bootstrapping never writes AGENTS.md" replaces it.</p>
+            <article class="scenario" id="scenario-first-installation-into-a-shared-file" data-change="removed">
+              <h4>First installation into a shared file</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a project with a shared instructions file containing the contributor's own content</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs into it</dd>
+                <dt>Then</dt>
+                <dd>a marked region is added and the existing content is preserved</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-repeated-installation-into-a-shared-file" data-change="removed">
+              <h4>Repeated installation into a shared file</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs into a shared file that already has its marked region</dd>
+                <dt>Then</dt>
+                <dd>only the content within the region changes, and the file does not grow</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-incomplete-markers" data-change="removed">
+              <h4>Incomplete markers</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a shared instructions file whose region is opened but not closed</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs</dd>
+                <dt>Then</dt>
+                <dd>it reports the incomplete region and writes nothing to that file</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-bootstrapping-installs-agent-instructions-for-the-tools-a-project-uses" data-change="modified">
+            <h3>Bootstrapping installs agent instructions for the tools a project uses <span class="hs-id">req-bootstrapping-installs-agent-instructions-for-the-tools-a-project-uses</span></h3>
+            <p>The bootstrap operation SHALL install, for each selected AI coding tool, the instructions that tool needs to drive the HTMLSpec workflow. Where a tool supports invocable commands, the operation SHALL install those as well as the instructions.</p>
+            <p>The instructions SHALL cover the project's two lifecycles, a change's from an idea to an archived change and a runbook's from its first draft through a run to the review of that run's record, rather than a single stage of either. A contributor who has bootstrapped a project and lists what was installed SHALL find the stage they are at. Instructions covering only the final stage leave every earlier stage to be improvised, which is the case the project's own contract for artifact kinds exists to prevent. Instructions covering only a change's lifecycle leave every run of a runbook to be improvised in the same way.</p>
+            <p>A workflow SHALL be installed whether or not a command performs it. Archival is already agent-driven — the program checks a specification it does not produce — so a stage whose work is judgment is the ordinary case rather than the exception.</p>
+            <p>An installed workflow's instructions SHALL NOT name a command the program does not provide, and this SHALL be checked mechanically rather than by review. Naming an absent command sends an agent to an error, and it is the hazard that a rule limiting how many workflows are installed was attempting to avoid.</p>
+            <p>The set of supported tools SHALL be data rather than logic, so that supporting an additional tool is an entry in that set. The set of workflows SHALL likewise be data, so that covering an additional stage is an entry in that set together with its instructions.</p>
+            <p>The order of the workflows SHALL be the order each lifecycle moves through them, a change's stages before a runbook's, because <del>instructions written into a shared file are presented in that order and a reader meets them as a document</del><ins>the program lists every stage in that order wherever it lists them, as <code>htmlspec instructions</code>' help and its error for an unknown stage do</ins>. A runbook's stages follow a change's because a runbook is revised inside a change and published by its archival.</p>
+            <p>How a tool receives instructions SHALL be a property of the tool with one value per tool, rather than a combination of independent settings. A tool for which no instructions could be written is a state the program SHALL NOT be able to reach.</p>
+            <p>Instructions SHALL record the version of the program that generated them, so an installation predating the instructions it should carry is identifiable.</p>
+            <p>Where a workflow is reached through an invocation, whatever a contributor types after that invocation SHALL reach the agent that performs the workflow. An invocation surface that accepts text and discards it makes the workflow ask for what it was already given, which is the failure a contributor experiences as being asked twice. This obligation reaches the kinds of file a tool invokes<del> and SHALL NOT reach a kind that carries no invocation, because there is no argument to pass where there is nothing to type</del>.</p>
+            <p>What a workflow takes SHALL be declared alongside the workflow, and SHALL be a property of that workflow rather than one description shared by all of them. Workflows differ in their input — one begins from a description of work that does not exist, another acts on a change already present — so a shared declaration describes none of them accurately.</p>
+            <p>An absent argument SHALL reach the agent as absent rather than as an error, and a workflow SHALL remain invocable with no argument at all. Where nothing was typed, the workflow's own guidance on a missing input applies; a surface that rejected a bare invocation would remove the behavior that is correct when a contributor has genuinely described nothing. An agent SHALL be able to distinguish an argument that was not supplied from one that was lost in delivery, because an agent that suspects the latter asks again for what it was sent.</p>
+            <p>An argument's declaration and its delivery SHALL both be checked against the files the operation produces, rather than against the values they derive from. Each is assembled when a file is written, so a check over the inputs passes while a writer that omitted one ships.</p>
+            <p>Every generated file's declared name SHALL be composed only of lowercase letters, digits, and hyphens, because a tool that reads it may reject any other character. This SHALL hold for each kind of file the operation writes, and SHALL be checked against the files produced rather than against the values they are derived from — a name is assembled at the moment of writing, so a fault introduced there is invisible to a check on the inputs.</p>
+            <p>A generated name SHALL NOT be the invocation a contributor types. The invocation is a property of a tool's command surface, it differs per tool, and it SHALL have one producer; a name field holding it states that fact a second time and states it where a stricter reader rejects it. The name SHALL instead identify the workflow, so that a workflow has one generated identity rather than one per file kind.</p>
+            <p>No two files the operation writes for one tool SHALL declare the same name. A declared name is a registry key for the tool that loads it, so a workflow's identity SHALL be declared once within a tool rather than repeated in each kind of file the workflow produces — a second declaration presents one workflow as two. Where a kind of file does not need a name in order to be found, the operation SHALL NOT write one; a command whose invocation is determined by its file path is such a kind. The same name appearing in two different tools' files is not a repeat, because each tool's namespace is its own.</p>
+            <article class="scenario" id="scenario-installing-for-a-tool-with-commands" data-change="unchanged">
+              <h4>Installing for a tool with commands</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs instructions for a tool that supports invocable commands</dd>
+                <dt>Then</dt>
+                <dd>both the instructions and the commands are written where that tool reads them, one of each per workflow</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-installing-for-a-tool-without-commands" data-change="unchanged">
+              <h4>Installing for a tool without commands</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs instructions for a tool that supports instructions only</dd>
+                <dt>Then</dt>
+                <dd>the instructions are written and no command files are created</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-every-selected-tool-receives-something" data-change="unchanged">
+              <h4>Every selected tool receives something</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation completes for any selected tool</dd>
+                <dt>Then</dt>
+                <dd>that tool has received instructions, because a selected tool that receives nothing is not a representable outcome</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-lifecycle-is-covered" data-change="unchanged">
+              <h4>The lifecycle is covered</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a contributor lists the workflows installed by the bootstrap operation</dd>
+                <dt>Then</dt>
+                <dd>the stages from exploring an idea through to archiving a completed change are each named, and so are the stages from writing a runbook through running it to reviewing a run's record</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-workflow-with-no-command-behind-it" data-change="unchanged">
+              <h4>A workflow with no command behind it</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a stage of the lifecycle that no command performs</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs instructions</dd>
+                <dt>Then</dt>
+                <dd>that stage's instructions are installed, and they state that the work is the agent's</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-instructions-naming-an-absent-command" data-change="unchanged">
+              <h4>Instructions naming an absent command</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>an installed workflow's instructions name an invocation the program does not provide</dd>
+                <dt>Then</dt>
+                <dd>the project's own checks report it, rather than the invocation reaching a contributor</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-workflows-are-presented-in-lifecycle-order" data-change="modified">
+              <h4>Workflows are presented in lifecycle order</h4>
+              <dl>
+                <dt>When</dt>
+                <dd><del>instructions for every workflow are written into one shared file</del><ins>every stage the program installs is listed together, as <code>htmlspec instructions --help</code> and its error for an unknown stage do</ins></dd>
+                <dt>Then</dt>
+                <dd>they appear in the order each lifecycle moves through them, a change's stages before a runbook's</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-generated-instructions-name-their-version" data-change="unchanged">
+              <h4>Generated instructions name their version</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>instructions are installed</dd>
+                <dt>Then</dt>
+                <dd>they record the version of the program that generated them</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-invocation-carrying-a-description" data-change="unchanged">
+              <h4>An invocation carrying a description</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a contributor invokes a workflow and types a description of the work after it</dd>
+                <dt>Then</dt>
+                <dd>that description reaches the agent, which acts on it rather than asking what the work is</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-invocation-carrying-nothing" data-change="unchanged">
+              <h4>An invocation carrying nothing</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a contributor invokes a workflow and types nothing after it</dd>
+                <dt>Then</dt>
+                <dd>the workflow runs, the agent observes that no input was supplied, and its guidance for a missing input applies</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-workflow-declares-what-it-takes" data-change="unchanged">
+              <h4>A workflow declares what it takes</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs a workflow whose input differs from another's</dd>
+                <dt>Then</dt>
+                <dd>the file it writes declares that workflow's own input rather than a description shared across workflows</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-delivery-kind-with-no-invocation" data-change="removed">
+              <h4>A delivery kind with no invocation</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>instructions are written into a shared file that no contributor invokes</dd>
+                <dt>Then</dt>
+                <dd>no argument is declared, because there is no invocation to carry one</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-dropped-argument-is-caught-before-release" data-change="unchanged">
+              <h4>A dropped argument is caught before release</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the operation would write a file that declares an argument its body never consumes, or consumes one it never declares</dd>
+                <dt>Then</dt>
+                <dd>the project's own checks report it against the produced file, rather than a contributor's description being discarded at invocation</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-every-generated-name-is-loadable" data-change="unchanged">
+              <h4>Every generated name is loadable</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation installs for every supported tool</dd>
+                <dt>Then</dt>
+                <dd>every file it writes declares a name of lowercase letters, digits, and hyphens only</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-name-that-is-not-an-invocation" data-change="unchanged">
+              <h4>A name that is not an invocation</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a command file is generated for a tool whose invocation carries a character outside that set</dd>
+                <dt>Then</dt>
+                <dd>the file's declared name identifies the workflow and does not carry the invocation</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-workflow-is-listed-once-per-tool" data-change="unchanged">
+              <h4>A workflow is listed once per tool</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a workflow produces both instructions and a command for one tool</dd>
+                <dt>Then</dt>
+                <dd>the workflow's name is declared once across the two, so a contributor listing what is installed finds the workflow once rather than twice</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-repeated-name-is-caught-before-release" data-change="unchanged">
+              <h4>A repeated name is caught before release</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation would write the same name into two files one tool loads</dd>
+                <dt>Then</dt>
+                <dd>the project's own checks report it, rather than a contributor meeting a doubled listing when their tool loads them</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-malformed-name-is-caught-before-release" data-change="unchanged">
+              <h4>A malformed name is caught before release</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a workflow is added whose identity carries a character outside that set</dd>
+                <dt>Then</dt>
+                <dd>the project's own checks report it, rather than a contributor meeting it when their tool loads the file</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-tool-selection-is-offered-interactively-and-available-without-a-terminal" data-change="modified">
+            <h3>Tool selection is offered interactively and available without a terminal <span class="hs-id">req-tool-selection-is-offered-interactively-and-available-without-a-terminal</span></h3>
+            <p>The bootstrap operation SHALL detect which supported tools a project already shows evidence of, and SHALL offer the supported tools for selection with the detected ones already chosen.</p>
+            <p>Where nothing is detected, the operation SHALL offer every supported tool already chosen. An absent detection means a project nobody has configured, which is where a default matters most and where detection has least to say. A prompt that offers nothing there teaches that the prompt is decorative.</p>
+            <p>The operation SHALL accept the selection as an argument instead, including forms meaning every supported tool and no tool at all. When a selection is given as an argument, the operation SHALL NOT prompt, because the question has already been answered.</p>
+            <p>An interactive selection of no tools SHALL be refused, and the operation SHALL ask again rather than proceed. The refusal SHALL name the argument that means no tool, so that a contributor who intends it has somewhere to go.</p>
+            <p>The argument form SHALL continue to succeed. The asymmetry is the requirement: the argument is an answer to the question, and an empty confirmation at a prompt is usually a contributor who did not read the question. The prompt appears on a first run in a fresh repository, which is where fewest contributors know what the list decides. A bootstrap that installs nothing while reporting that the project is ready has answered a question nobody asked.</p>
+            <p>The operation SHALL NOT prompt when it is not running against a terminal, and SHALL NOT prompt when structured output is requested. In either case it SHALL proceed using the detected tools. A bootstrap that blocked waiting for a keypress inside an automated job would never complete.</p>
+            <p>Detection SHALL recognize a tool by any of several paths, so that a tool which has renamed its directory is still recognized by its former one.</p>
+            <ins>
+              <p>A withdrawn value is a name <code>--tools</code> accepted in an earlier 1.x release that supports no tool now. The operation SHALL continue to accept it: it SHALL select no tool for it, SHALL say so in one line, and SHALL NOT treat naming it as an error. Combined with a supported tool's name, the operation SHALL install for the tool named and SHALL still print the line for the withdrawn value.</p>
+            </ins>
+            <article class="scenario" id="scenario-interactive-selection-preselects-detected-tools" data-change="unchanged">
+              <h4>Interactive selection preselects detected tools</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a project containing the configuration directories of two supported tools</dd>
+                <dt>When</dt>
+                <dd>a contributor bootstraps the project in a terminal with no selection argument</dd>
+                <dt>Then</dt>
+                <dd>the supported tools are offered for selection with those two already chosen</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-selection-given-as-an-argument" data-change="unchanged">
+              <h4>Selection given as an argument</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation is given a selection argument</dd>
+                <dt>Then</dt>
+                <dd>it installs for exactly those tools and does not prompt</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-nothing-detected-offers-everything" data-change="unchanged">
+              <h4>Nothing detected offers everything</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a fresh repository showing evidence of no supported tool</dd>
+                <dt>When</dt>
+                <dd>a contributor bootstraps it in a terminal with no selection argument</dd>
+                <dt>Then</dt>
+                <dd>every supported tool is offered already chosen, because detection has nothing to narrow the offer with</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-every-tool-and-no-tool" data-change="unchanged">
+              <h4>Every tool and no tool</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the selection argument names every supported tool, or names none</dd>
+                <dt>Then</dt>
+                <dd>the operation installs for all of them, or for none of them, and succeeds either way</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-empty-interactive-selection-is-refused" data-change="unchanged">
+              <h4>An empty interactive selection is refused</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>a contributor confirms a selection of no tools at the prompt</dd>
+                <dt>Then</dt>
+                <dd>the operation does not proceed, it asks again, and the refusal names the argument that means no tool</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-argument-form-still-means-no-tool" data-change="unchanged">
+              <h4>The argument form still means no tool</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the selection argument names no tool</dd>
+                <dt>Then</dt>
+                <dd>the operation succeeds and installs nothing, because an argument is an answer and an empty confirmation is not</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-no-terminal-available" data-change="unchanged">
+              <h4>No terminal available</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs with its input not connected to a terminal and no selection argument</dd>
+                <dt>Then</dt>
+                <dd>it proceeds without prompting, using the tools it detected, and does not block</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-structured-output-requested" data-change="unchanged">
+              <h4>Structured output requested</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs with structured output requested</dd>
+                <dt>Then</dt>
+                <dd>it does not prompt, and standard output contains nothing but the structured payload</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-unknown-tool-named" data-change="modified">
+              <h4>An unknown tool named</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the selection argument names a tool that is <ins>neither supported nor withdrawn</ins><del>not supported</del></dd>
+                <dt>Then</dt>
+                <dd>the operation reports the error, lists the supported tools, and writes nothing</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-withdrawn-tool-named" data-change="added">
+              <h4>A withdrawn tool named</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the selection argument names a withdrawn value, alone or beside a supported tool's name</dd>
+                <dt>Then</dt>
+                <dd>the operation installs for any supported tool also named, selects no tool for the withdrawn value, prints one line saying so, and succeeds</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-renamed-tool-directory-is-recognized" data-change="unchanged">
+              <h4>A renamed tool directory is recognized</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a project containing a supported tool's former configuration directory</dd>
+                <dt>When</dt>
+                <dd>detection runs</dd>
+                <dt>Then</dt>
+                <dd>that tool is detected</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-bootstrapping-never-writes-agents-md" data-change="added">
+            <h3>Bootstrapping never writes AGENTS.md <span class="hs-id">req-bootstrapping-never-writes-agents-md</span></h3>
+            <p>The bootstrap operation SHALL NOT create, write, or edit a file named <code>AGENTS.md</code>, at any path, whatever tools are selected and however they are selected: at a prompt, as an argument, including the form meaning every supported tool, or from detection. The file is the contributor's. Its presence SHALL NOT be evidence of any tool, and its content SHALL NOT decide what the operation detects, selects, installs, or refuses.</p>
+            <p>The operation MAY read the <code>AGENTS.md</code> at the project root for one purpose: to recommend removing a region an earlier release of the program wrote there, between <code>&lt;!-- htmlspec:begin --&gt;</code> and <code>&lt;!-- htmlspec:end --&gt;</code>. A marker counts only where a line of the file, trimmed of leading and trailing whitespace, equals it exactly; prose that merely quotes a marker within a longer line does not open a region. Where that file holds the opening marker as such a line, the operation SHALL say so in one note that names the file, the release named on the line directly after the opening marker's, where that line names one, and the lines to delete. Where the region is closed, the note SHALL give its size in bytes and in lines, counted from the opening marker's own line through the closing marker's own line. Where it is opened and never closed, the note SHALL say its end cannot be told, and SHALL give no size. The operation SHALL NOT refresh, rewrite, remove, or validate the region, and SHALL NOT edit the file to act on the note. The note SHALL NOT change the operation's outcome, and a file that cannot be read SHALL give no note and no failure.</p>
+            <p>The operation's output SHALL NOT name the file, except in that note and in the one line that says the withdrawn value <code>agents</code> installs nothing.</p>
+            <p>An agent that reads only <code>AGENTS.md</code> reaches a workflow through the operation that emits a stage's instructions. Whether to tell such an agent so is the contributor's choice, made in their own file.</p>
+            <article class="scenario" id="scenario-a-hand-written-agents-file-is-untouched" data-change="added">
+              <h4>A hand-written file is untouched</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a project holding an <code>AGENTS.md</code> a contributor wrote</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs under any selection and runs again</dd>
+                <dt>Then</dt>
+                <dd>the file's bytes are as they were, and the output does not name it</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-earlier-region-is-reported-and-left-as-it-is" data-change="added">
+              <h4>An earlier region is reported and left as it is</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>an <code>AGENTS.md</code> holding a complete region an earlier release wrote</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs under any selection</dd>
+                <dt>Then</dt>
+                <dd>the file's bytes are as they were, and one note gives the region's size in bytes and lines, the release that wrote it, and the lines to delete</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-unclosed-region-is-reported-without-a-size" data-change="added">
+              <h4>An unclosed region is reported without a size</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>an <code>AGENTS.md</code> holding the opening marker and no closing marker after it</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs</dd>
+                <dt>Then</dt>
+                <dd>the file's bytes are as they were, and the note says the region's end cannot be told and gives no size</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-prose-quoting-a-marker-gives-no-note" data-change="added">
+              <h4>Prose quoting a marker gives no note</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>an <code>AGENTS.md</code> whose only mention of a marker is inline, within a sentence that quotes it</dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs</dd>
+                <dt>Then</dt>
+                <dd>the file's bytes are as they were, and no note is printed</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-agents-file-is-evidence-of-no-tool" data-change="added">
+              <h4>The file is evidence of no tool</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a project whose only candidate evidence is an <code>AGENTS.md</code></dd>
+                <dt>When</dt>
+                <dd>the bootstrap operation runs with no terminal and no selection argument</dd>
+                <dt>Then</dt>
+                <dd>it detects no tool, says no tool was detected, and installs nothing</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-every-tool-does-not-include-the-agents-file" data-change="added">
+              <h4>Every tool does not include the file</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the selection argument names every supported tool</dd>
+                <dt>Then</dt>
+                <dd>the operation installs for each of them, and creates or writes no <code>AGENTS.md</code></dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-withdrawn-agents-value-writes-nothing" data-change="added">
+              <h4>The withdrawn value writes nothing</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>the selection argument names <code>agents</code>, alone or beside supported tools</dd>
+                <dt>Then</dt>
+                <dd>the operation installs for the supported tools named, leaves <code>AGENTS.md</code> as it was or absent, says so in one line, and succeeds</dd>
+              </dl>
+            </article>
+          </section>
+        </section>
+        <section id="hs-project-migration">
+          <h2>project-migration</h2>
+          <section class="requirement" id="req-migration-never-writes-moves-or-deletes-agents-md" data-change="added">
+            <h3>Migration never writes, moves, or deletes AGENTS.md <span class="hs-id">req-migration-never-writes-moves-or-deletes-agents-md</span></h3>
+            <p>Migration SHALL NOT create, write, edit, move, or delete a file named <code>AGENTS.md</code>, in the source project, in the staging location, or in the destination. It SHALL NOT convert, fold, or carry one.</p>
+            <p>The survey SHALL enumerate an <code>AGENTS.md</code> it finds as it enumerates any file. The plan SHALL account for it with the disposition dropped, and the reason that it is left as it is, outside htmlspec. Dropped is the accurate disposition: the file does not cross into the migrated project, and it stays where it was.</p>
+            <p>Promotion SHALL refuse a staging location that holds a file named <code>AGENTS.md</code>, in any case, beneath an entry promotion places, at any depth, and SHALL name each one. This checks the tree promotion would move, not a disposition, and not the whole staging location: an entry promotion does not place, such as a file beside the staged project directory, is not this check's business. The check SHALL NOT follow a symlink to decide it; a symlink itself named <code>AGENTS.md</code> beneath a placed entry is such a file, whatever it points to.</p>
+            <p>After a successful promotion, where the destination's root <code>AGENTS.md</code> holds a block OpenSpec or this program wrote, migration SHALL recommend removing it, in a note of the kind the bootstrap operation gives, and SHALL NOT edit the file. The note SHALL NOT change the outcome.</p>
+            <article class="scenario" id="scenario-a-source-agents-file-is-surveyed-and-dropped" data-change="added">
+              <h4>A source file is surveyed and dropped</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a source project holding an <code>AGENTS.md</code></dd>
+                <dt>When</dt>
+                <dd>it is surveyed and planned</dd>
+                <dt>Then</dt>
+                <dd>the survey lists it, and the plan accounts for it with the disposition dropped and the reason "left as it is, outside htmlspec"</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-staged-agents-file-refuses-promotion" data-change="added">
+              <h4>A staged file refuses promotion</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>an entry promotion places holds a file named <code>AGENTS.md</code>, at any depth beneath it, or a symlink by that name</dd>
+                <dt>Then</dt>
+                <dd>promotion refuses, naming each such path, and the destination is unchanged</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-agents-file-outside-what-promotion-places-is-not-refused" data-change="added">
+              <h4>A file outside what promotion places is not refused</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a staging location holding a file named <code>AGENTS.md</code> that is not beneath an entry promotion places</dd>
+                <dt>When</dt>
+                <dd>the staged project is resolved</dd>
+                <dt>Then</dt>
+                <dd>it resolves, and that file is named by no fault</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-successful-promotion-recommends-removing-a-leftover-block" data-change="added">
+              <h4>A successful promotion recommends removing a leftover block</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a destination whose root <code>AGENTS.md</code> holds a block OpenSpec or htmlspec wrote</dd>
+                <dt>When</dt>
+                <dd>promotion succeeds</dd>
+                <dt>Then</dt>
+                <dd>one note recommends removing it, and the file is left exactly as it was</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-source-and-destination-agents-files-are-never-written" data-change="added">
+              <h4>The source and destination files are never written</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>migration runs from the survey through promotion</dd>
+                <dt>Then</dt>
+                <dd>neither the source's nor the destination's <code>AGENTS.md</code> is created, written, moved, or deleted at any step</dd>
+              </dl>
+            </article>
+          </section>
+        </section>
+        <section id="hs-evidence">
+          <h2>Evidence</h2>
+          <section class="evidence" id="evidence-a-bare-init-appends-200kb" data-change="added" data-refs="req-bootstrapping-never-writes-agents-md">
+            <h3>A bare init appended 200 KB to a hand-written file, at 1.5.0 <span class="hs-id">evidence-a-bare-init-appended-200kb</span></h3>
+            <p>Measured against 1.5.0, before this change: a bare <code>init</code> with no terminal, run on a hand-written four-line, 93-byte <code>AGENTS.md</code> in a project holding <code>.claude/</code>, appended 200,393 bytes and 3,443 lines — the full text of all twelve workflows. The result was 200,486 bytes and 3,447 lines. Named in the proposal's "Why", under "A bare init appends 200 KB to a file a person wrote".</p>
+          </section>
+          <section class="evidence" id="evidence-codex-reads-skills-without-the-shared-file" data-change="added" data-refs="req-bootstrapping-never-writes-agents-md">
+            <h3>Codex reads the skills it was already given, with no shared file <span class="hs-id">evidence-codex-reads-skills-without-the-shared-file</span></h3>
+            <p>Measured on 2026-12-21: <code>codex-cli 0.179.0</code>'s <code>codex debug prompt-input "hi"</code>, which renders the model's input without calling a model, listed all twelve <code>htmlspec-*</code> skills from <code>.codex/skills</code> in a repository set up by <code>htmlspec init --tools codex</code>, and read <code>.agents/skills</code> as well. Removing the <code>agents</code> row therefore does not cut Codex off from the workflows. Named in the proposal's "Why" and in design decision 5.</p>
+          </section>
+          <section class="evidence" id="evidence-this-repositorys-own-agents-file-holds-no-block" data-change="added" data-refs="req-bootstrapping-never-writes-agents-md">
+            <h3>This repository's own AGENTS.md holds no htmlspec block <span class="hs-id">evidence-this-repositorys-own-agents-file-holds-no-block</span></h3>
+            <p>Checked at the end of this change: this repository's root <code>AGENTS.md</code> is hand-written and carries no <code>&lt;!-- htmlspec:begin --&gt;</code> marker, so running the 1.6.0 binary's <code>init</code> here prints no leftover note, and the file is untouched byte for byte, as the proposal's "Scope" states.</p>
+          </section>
+        </section>
+        <section id="hs-verification">
+          <h2>Verification</h2>
+          <section class="verification" id="verify-no-row-can-write-or-detect-outside-its-own-directory" data-change="added" data-outcome="passed" data-refs="req-bootstrapping-never-writes-agents-md req-bootstrapping-installs-agent-instructions-for-the-tools-a-project-uses">
+            <h3>No row can write or detect outside its own directory <span class="hs-id">verify-no-row-can-write-or-detect-outside-its-own-directory</span></h3>
+            <p data-field="method">In <code>crates/htmlspec-cli/src/tools.rs</code>, <code>every_tool_writes_and_detects_only_inside_its_own_directory</code> holds that every row's directory is not the project root and that every detection path and command path lies within it; <code>every_variant_is_in_the_table</code> holds the table at four tools. <code>an_agents_file_is_evidence_of_no_tool</code> holds that a project whose only candidate evidence is <code>AGENTS.md</code> detects nothing. In <code>crates/htmlspec-cli/src/install.rs</code>, <code>no_installed_file_is_named_agents_md</code> installs for every tool and asserts that no reported file is named <code>AGENTS.md</code>, in any case.</p>
+          </section>
+          <section class="verification" id="verify-the-check-reads-and-reports-every-case" data-change="added" data-outcome="passed" data-refs="req-bootstrapping-never-writes-agents-md">
+            <h3>The read-only check reads and reports every case <span class="hs-id">verify-the-check-reads-and-reports-every-case</span></h3>
+            <p data-field="method">In <code>crates/htmlspec-cli/src/leftover.rs</code>: <code>no_file_gives_none</code>, <code>a_hand_written_file_gives_none</code>, and <code>an_unreadable_file_gives_none</code> hold the three cases that must give no note; <code>a_complete_block_gives_closed_with_counted_bytes_and_lines_and_its_release</code> holds the size and release read from a closed region; <code>a_block_with_no_header_line_gives_no_release</code> holds the case of a missing header; <code>an_opening_marker_alone_gives_unclosed</code> and <code>a_closing_marker_only_before_the_opening_one_gives_unclosed</code> hold the two unclosed cases; <code>an_openspec_stub_is_found_under_openspec_and_not_under_htmlspec</code> holds that the two blocks are not confused; <code>invalid_utf8_around_the_block_does_not_stop_it_being_found</code> holds that bytes are searched rather than decoded; <code>prose_that_only_quotes_the_markers_inline_gives_no_block</code> holds that a marker counts only on a line of its own, trimmed, so a quotation inside a sentence opens no region; <code>an_unclosed_block_does_not_read_a_later_lines_release</code> holds that the release comes only from the line directly after the opening marker, not from a later line that also names one; and <code>every_note_names_the_lines_to_delete_and_says_htmlspec_will_not_edit_the_file</code> holds what every note must say. <code>find_all</code> is exercised through <code>commands::migrate_promote</code>'s call below, which reads the file once for both blocks rather than once per block.</p>
+          </section>
+          <section class="verification" id="verify-every-selection-leaves-every-state-untouched" data-change="added" data-outcome="passed" data-refs="req-bootstrapping-never-writes-agents-md req-tool-selection-is-offered-interactively-and-available-without-a-terminal">
+            <h3>Every selection leaves every state of the file untouched, run twice <span class="hs-id">verify-every-selection-leaves-every-state-untouched</span></h3>
+            <p data-field="method">In <code>crates/htmlspec-cli/tests/prompt.rs</code>, four tests each build one state of the design's table — <code>an_absent_agents_file_stays_absent_under_every_selection</code>, <code>a_hand_written_agents_file_is_untouched_under_every_selection</code> (which also runs the four non-interactive selections once more with the file unreadable), <code>a_stale_htmlspec_block_is_untouched_under_every_selection</code>, and <code>an_unclosed_htmlspec_block_is_untouched_under_every_selection</code> — and run a bare <code>init</code>, the prompt confirmed with its default, <code>--tools agents</code>, <code>--tools all</code>, and <code>--tools claude</code>, each twice, asserting the file's bytes, the exit status, and the leftover note throughout. In <code>crates/htmlspec-cli/tests/cli.rs</code>, <code>a_bare_init_beside_only_an_agents_file_detects_nothing</code> holds the "no AI coding tool directories were detected" line for a project whose only file is a hand-written <code>AGENTS.md</code>.</p>
+          </section>
+          <section class="verification" id="verify-agents-is-a-withdrawn-value" data-change="added" data-outcome="passed" data-refs="req-tool-selection-is-offered-interactively-and-available-without-a-terminal">
+            <h3>agents parses as a withdrawn value that selects no tool <span class="hs-id">verify-agents-is-a-withdrawn-value</span></h3>
+            <p data-field="method">In <code>crates/htmlspec-cli/src/tools.rs</code>, <code>agents_is_a_withdrawn_value_that_selects_no_tool</code> holds <code>agents</code> and <code>AGENTS</code> alone, beside <code>claude</code>, and rejected beside <code>all</code> and <code>none</code>, and that <code>all</code> carries no withdrawn value. <code>every_withdrawn_variant_is_in_all</code> holds that <code>parse_tools</code> reads every variant of <code>Withdrawn</code> through <code>Withdrawn::ALL</code>, matched by <code>Withdrawn::from_slug</code>, rather than through a comparison hard-coded to one variant's slug — which is what makes the module comment's "exhaustive, so a later withdrawal must give its own note" claim true of the parser as well as of the match that prints the note.</p>
+          </section>
+          <section class="verification" id="verify-migration-never-writes-moves-or-deletes-the-file" data-change="added" data-outcome="passed" data-refs="req-migration-never-writes-moves-or-deletes-agents-md">
+            <h3>Migration never writes, moves, or deletes the file <span class="hs-id">verify-migration-never-writes-moves-or-deletes-the-file</span></h3>
+            <p data-field="method">In <code>crates/htmlspec-cli/src/staging.rs</code>: <code>a_staged_agents_file_is_refused</code> holds a nested <code>agents.md</code>, beneath the entries promotion places, refused and named; <code>a_staging_root_agents_file_beside_htmlspec_is_accepted</code> holds that a root <code>AGENTS.md</code>, which promotion never moves, is not refused — correcting an earlier version of the check, which refused it; <code>an_agents_file_beneath_a_conventionally_skipped_name_is_refused</code> holds that a file beneath a directory such as <code>target</code>, inside a placed entry, is still refused; and <code>a_symlink_cycle_inside_htmlspec_is_not_followed_and_returns</code> and <code>a_symlink_named_agents_md_is_refused_without_being_followed</code> hold that a symlink is never descended into, that a cycle does not overflow the stack, and that a symlink named <code>AGENTS.md</code> is itself refused without its target being read. In <code>crates/htmlspec-cli/tests/promote.rs</code>: <code>a_dropped_agents_file_promotes_and_both_files_are_untouched</code> holds a plan that drops a surveyed <code>AGENTS.md</code> promoting cleanly with the source's and the destination's files unchanged; <code>a_destinations_openspec_stub_is_reported_and_left_alone_after_promotion</code> holds the note naming <code>&lt;!-- OPENSPEC:START --&gt;</code> and <code>&lt;!-- OPENSPEC:END --&gt;</code> after a successful promotion, with the file left alone; and <code>a_staged_agents_file_refuses_promotion_and_leaves_the_destination_unchanged</code> holds the refusal, the fault naming <code>AGENTS.md</code> in <code>stagingFaults</code>, and the destination unchanged.</p>
+          </section>
+        </section>
+      </main>
+    </div>
+    <script defer="" src="../../../assets/sha256-18327bef70d96fb5/mermaid.min.js"></script>
+    <script defer="" src="../../../assets/sha256-70bfdc84b15f11f3/vega.min.js"></script>
+    <script defer="" src="../../../assets/sha256-35a9821df838825b/vega-lite.min.js"></script>
+    <script defer="" src="../../../assets/sha256-c36254270219eee5/vega-embed.min.js"></script>
+    <script defer="" src="../../../assets/sha256-84427613110957a7/htmlspec.js"></script>
+  </body>
+</html>

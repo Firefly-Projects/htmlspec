@@ -19,8 +19,8 @@
 //! frontmatter, its field order, its name prefixes, and that knowledge is `install.rs`'s. A copy of
 //! it here would pass while the real writer did something else, which is the defect in miniature.
 //!
-//! `--tools claude,codex,pi` rather than `all`: `all` also installs for tools this repository does
-//! not use, writing `.cursor/`, and appends the bodies to the hand-authored `AGENTS.md`.
+//! `--tools claude,codex,pi` rather than `all`: `all` also installs for Cursor, a tool this
+//! repository does not use, writing `.cursor/`.
 //!
 //! Exit codes: 0 clean, 1 drift found, 2 could not ask.
 
@@ -32,7 +32,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::report::{Exit, Report};
 use crate::workspace::Workspace;
 
-/// The tools this repository installs for. Not `all`, as the module says.
+/// The tools this repository installs for. Not `all`, which also installs for Cursor, a tool
+/// this repository does not use.
 const TOOLS: &str = "claude,codex,pi";
 
 /// The prefix marking an entry as this project's, in a directory shared with another tool.
@@ -81,9 +82,10 @@ const INSTALLED: [Installed; 5] = [
 
 /// What `init` writes into the scratch directory beside the installed files: a new project's
 /// skeleton, and files for tools this repository does not install for. This repository's own
-/// `htmlspec/`, `spec.nix`, and `AGENTS.md` are its project and its own text, not installed output,
-/// so here they are byproducts, and the comparison leaves them out.
-const BYPRODUCTS: [&str; 4] = ["htmlspec", "spec.nix", ".cursor", "AGENTS.md"];
+/// `htmlspec/` and `spec.nix` are its project, not installed output, so here they are byproducts,
+/// and the comparison leaves them out. `AGENTS.md` left this list at 1.6.0: `init` no longer
+/// writes that file under any selection, so there is nothing of it to exclude.
+const BYPRODUCTS: [&str; 3] = ["htmlspec", "spec.nix", ".cursor"];
 
 /// The file a skill's directory holds, which is the part of a skill `init` writes.
 const SKILL: &str = "SKILL.md";

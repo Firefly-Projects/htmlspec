@@ -81,9 +81,10 @@ pub const PLACEHOLDER: &str = "$ARGUMENTS";
 ///
 /// **In lifecycle order**, a change's stages before a runbook's, and the order carries weight.
 /// A runbook's stages follow because a runbook is revised inside a change and published by its
-/// archival. A shared instructions file receives one section per workflow in this order, so a
-/// contributor reads the region as a document. Alphabetical order would open with `apply` and
-/// close with `verify`, which reads as a list of unrelated commands.
+/// archival. `htmlspec instructions` lists every stage in this order, and so does its own help
+/// and its error for an unknown stage — which is the one place every workflow is named
+/// together, now that no shared file receives them as one document. Alphabetical order would
+/// open with `apply` and close with `verify`, which reads as a list of unrelated commands.
 pub const WORKFLOWS: &[Workflow] = &[
     Workflow {
         name: "migrate",
@@ -764,10 +765,9 @@ mod tests {
 
     /// The table is in lifecycle order, pinned at both ends.
     ///
-    /// A shared instructions file writes one section per workflow in this order, so the
-    /// order is a property a reader depends on rather than an accident of how the entries
-    /// were typed. Pinning both ends catches a row appended in the wrong place, which is
-    /// the way this breaks.
+    /// `htmlspec instructions` lists every stage in this order, so the order is a property
+    /// a reader depends on rather than an accident of how the entries were typed. Pinning
+    /// both ends catches a row appended in the wrong place, which is the way this breaks.
     #[test]
     fn the_table_is_in_lifecycle_order() {
         let names: Vec<_> = WORKFLOWS.iter().map(|w| w.name).collect();

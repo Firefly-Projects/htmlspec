@@ -126,6 +126,16 @@ pub enum Fault {
         /// Every change recording it, sorted.
         changes: Vec<String>,
     },
+    /// The staged tree holds a file named `AGENTS.md`, at any depth.
+    ///
+    /// htmlspec never writes, moves, deletes, or carries that file, in a source project, a
+    /// staging location, or a destination. This checks the tree promotion would move, not
+    /// a disposition: the plan already accounts for an `AGENTS.md` as `dropped`, and this
+    /// is what stops one from being staged and promoted regardless of what a plan says.
+    HoldsAnAgentsFile {
+        /// Every offending path, relative to the staging location.
+        paths: Vec<String>,
+    },
 }
 
 impl std::fmt::Display for Fault {
@@ -200,6 +210,18 @@ impl std::fmt::Display for Fault {
                  its own release check on arrival, reporting a collision it cannot explain",
                 changes.len(),
                 changes.join(", ")
+            ),
+            Self::HoldsAnAgentsFile { paths } => write!(
+                f,
+                "the staged project holds {} ({}). An AGENTS.md is accounted for as dropped, \
+                 \"left as it is, outside htmlspec\", and is never staged: htmlspec never \
+                 writes, moves, deletes, or carries that file",
+                if paths.len() == 1 {
+                    "an AGENTS.md"
+                } else {
+                    "AGENTS.md files"
+                },
+                paths.join(", ")
             ),
         }
     }
@@ -281,6 +303,20 @@ impl Staged {
             }
 
             faults.extend(version_faults(project, &destination_root));
+        }
+
+        // htmlspec never writes, moves, deletes, or carries an AGENTS.md. This is the check
+        // over the tree promotion would move, not over the plan: a plan that wrongly says
+        // `carried` for one still fails here, which is what makes the refusal hold whatever
+        // a plan's dispositions say.
+        let agents_files: Vec<String> = agents_files(&staged_root)
+            .iter()
+            .map(|path| relative(&staged_root, path))
+            .collect();
+        if !agents_files.is_empty() {
+            faults.push(Fault::HoldsAnAgentsFile {
+                paths: agents_files,
+            });
         }
 
         let occupied: Vec<String> = REFUSED_OVER
@@ -571,6 +607,75 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Every file named `AGENTS.md`, in any case, beneath the entries [`PLACED`] moves.
+///
+/// **Scoped to what promotion actually moves, not the whole staging root.** An `AGENTS.md`
+/// beside `htmlspec/` at the staging root — which [`PLACED`] never names and promotion never
+/// touches — is not this check's business: it stays in the source tree exactly where it was,
+/// whatever promotion does. This differs from [`crate::discover::stores`], which walks a
+/// whole root looking for a second asset store; this walks only the entries [`PLACED`] lists,
+/// because only those can arrive in the destination at all.
+///
+/// **No directory name is skipped beneath them.** `node_modules`, `result`, and `target` are
+/// ordinary directories once they are inside `htmlspec/`: promotion moves `htmlspec/` whole,
+/// so a file beneath one of those names still arrives in the destination, and skipping the
+/// name by convention — as [`crate::discover::stores`] does, to avoid descending into build
+/// and vendor output while looking for a second store — would let exactly the file this check
+/// exists to catch cross unexamined.
+///
+/// **Never follows a symlink.** Every entry is read with [`std::fs::symlink_metadata`], which
+/// reports the link itself rather than its target, so a link is never descended into: a link
+/// to an ancestor cannot recurse forever, and a link reaching outside the staged tree cannot
+/// make this report a file that was never really beneath it. A symlink named `AGENTS.md`, in
+/// any case, is itself a refusal — promotion would still move the link — but what the link
+/// points to is never opened or walked.
+///
+/// Sorted, so two machines report the same offending paths in the same order. An unreadable
+/// directory is skipped rather than failing the check, since this is one fault among several
+/// a staged tree may carry, and the rest are still worth reporting.
+fn agents_files(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in PLACED {
+        collect_agents_files(&root.join(entry), &mut found);
+    }
+    found.sort();
+    found
+}
+
+/// Collects every `AGENTS.md`, in any case, beneath `path`, without following a symlink.
+///
+/// `path` itself is checked first, with [`std::fs::symlink_metadata`] rather than
+/// [`std::fs::metadata`] or [`Path::is_dir`], neither of which can distinguish a real
+/// directory from a symlink to one — both follow the link to answer. A symlink is reported,
+/// by name, if it is itself named `AGENTS.md`, and is never recursed into either way: a link
+/// to a directory is not walked, and a link to a file is not opened.
+fn collect_agents_files(path: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    let named_agents = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("AGENTS.md"));
+
+    if metadata.is_symlink() {
+        if named_agents {
+            found.push(path.to_owned());
+        }
+        return;
+    }
+
+    if metadata.is_dir() {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            collect_agents_files(&entry.path(), found);
+        }
+    } else if named_agents {
+        found.push(path.to_owned());
+    }
+}
+
 /// `path` relative to `root`, as a display string.
 fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
@@ -761,6 +866,129 @@ mod tests {
                 .any(|fault| matches!(fault, Fault::SeveralStores { .. })),
             "{faults:?}"
         );
+    }
+
+    /// A staged project holding `AGENTS.md` nested beneath `htmlspec/`, the entry promotion
+    /// moves, is refused. htmlspec never stages, moves, or promotes that file: the design's
+    /// ninth decision.
+    #[test]
+    fn a_staged_agents_file_is_refused() {
+        let scratch = Scratch::new("agents-file");
+        let staged = stage(&scratch, "staging", &[]);
+        scratch.write("staging/htmlspec/changes/one/two/agents.md", "nested\n");
+        let destination = scratch.directory("repository");
+
+        let faults = Staged::resolve(&staged, &destination).expect_err("refused");
+        let Some(Fault::HoldsAnAgentsFile { paths }) = faults
+            .iter()
+            .find(|fault| matches!(fault, Fault::HoldsAnAgentsFile { .. }))
+        else {
+            panic!("a staged AGENTS.md was accepted: {faults:?}");
+        };
+        assert_eq!(paths, &["htmlspec/changes/one/two/agents.md"]);
+        let rendered = faults
+            .iter()
+            .find(|fault| matches!(fault, Fault::HoldsAnAgentsFile { .. }))
+            .expect("present")
+            .to_string();
+        assert!(rendered.contains("dropped"), "{rendered}");
+    }
+
+    /// An `AGENTS.md` at the staging root, beside `htmlspec/`, is **not** refused.
+    ///
+    /// **This corrects an earlier version of this check, which refused it.** [`PLACED`] never
+    /// names the staging root itself, and promotion never moves anything from it but the
+    /// entries [`PLACED`] lists — so a root `AGENTS.md` never crosses into the destination no
+    /// matter what this check does, and refusing on it reported a file that was never going
+    /// anywhere as if it were.
+    #[test]
+    fn a_staging_root_agents_file_beside_htmlspec_is_accepted() {
+        let scratch = Scratch::new("agents-file-at-root");
+        let staged = stage(&scratch, "staging", &[]);
+        scratch.write("staging/AGENTS.md", "root stub, never moved\n");
+        let destination = scratch.directory("repository");
+
+        assert!(
+            Staged::resolve(&staged, &destination).is_ok(),
+            "a staging-root AGENTS.md, which promotion never moves, was refused"
+        );
+    }
+
+    /// An `AGENTS.md` beneath a directory promotion would otherwise skip by name, such as
+    /// `target`, is still refused.
+    ///
+    /// **No directory name is skipped beneath the entries [`PLACED`] moves.** Promotion moves
+    /// `htmlspec/` whole, so a build or vendor directory nested inside it still arrives in the
+    /// destination, and a check that skipped `target` by convention would let exactly the file
+    /// it exists to catch cross unexamined.
+    #[test]
+    fn an_agents_file_beneath_a_conventionally_skipped_name_is_refused() {
+        let scratch = Scratch::new("agents-file-under-target");
+        let staged = stage(&scratch, "staging", &[]);
+        scratch.write(
+            "staging/htmlspec/changes/one/target/AGENTS.md",
+            "built, not written\n",
+        );
+        let destination = scratch.directory("repository");
+
+        let faults = Staged::resolve(&staged, &destination).expect_err("refused");
+        let Some(Fault::HoldsAnAgentsFile { paths }) = faults
+            .iter()
+            .find(|fault| matches!(fault, Fault::HoldsAnAgentsFile { .. }))
+        else {
+            panic!("an AGENTS.md beneath target/ was accepted: {faults:?}");
+        };
+        assert_eq!(paths, &["htmlspec/changes/one/target/AGENTS.md"]);
+    }
+
+    /// A symlink inside `htmlspec/` that cycles back to an ancestor does not overflow the
+    /// stack, and is not followed.
+    ///
+    /// Provoked with a link one directory holds to itself, which an unguarded recursion
+    /// through [`Path::is_dir`] — which follows a symlink to answer — would walk forever.
+    /// [`collect_agents_files`] reads [`std::fs::symlink_metadata`] instead, which reports
+    /// the link without following it, so the link is seen once and never descended into.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_cycle_inside_htmlspec_is_not_followed_and_returns() {
+        use std::os::unix::fs::symlink;
+
+        let scratch = Scratch::new("symlink-cycle");
+        let staged = stage(&scratch, "staging", &[]);
+        let looping = staged.join("htmlspec/changes/one/loop");
+        std::fs::create_dir_all(&looping).expect("the directory exists");
+        // The link sits inside the directory and names the directory itself: following it
+        // even once recreates the same listing forever.
+        symlink(&looping, looping.join("self")).expect("the symlink is created");
+        let destination = scratch.directory("repository");
+
+        // Resolves cleanly: no stack overflow, and the staged tree carries no AGENTS.md.
+        assert!(Staged::resolve(&staged, &destination).is_ok());
+    }
+
+    /// A symlink named `AGENTS.md`, in any case, inside a moved entry is itself refused,
+    /// because promotion would move the link — but what it points to is never opened.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_named_agents_md_is_refused_without_being_followed() {
+        use std::os::unix::fs::symlink;
+
+        let scratch = Scratch::new("symlink-agents");
+        let staged = stage(&scratch, "staging", &[]);
+        // Points outside the staged tree entirely. Following it would either fail to read a
+        // directory that does not exist, or walk a tree this check has no business reporting.
+        let target = scratch.0.join("outside-the-staged-tree");
+        symlink(&target, staged.join("htmlspec/AGENTS.md")).expect("the symlink is created");
+        let destination = scratch.directory("repository");
+
+        let faults = Staged::resolve(&staged, &destination).expect_err("refused");
+        let Some(Fault::HoldsAnAgentsFile { paths }) = faults
+            .iter()
+            .find(|fault| matches!(fault, Fault::HoldsAnAgentsFile { .. }))
+        else {
+            panic!("a symlinked AGENTS.md was accepted: {faults:?}");
+        };
+        assert_eq!(paths, &["htmlspec/AGENTS.md"]);
     }
 
     /// A version in an archive directory name is refused. Two accepted requirements forbid it: the

@@ -223,7 +223,7 @@ mod tests {
     }
 
     /// The case that produced an empty install. Nothing detected means a fresh project, and
-    /// a prompt of five unchecked boxes is the least useful thing to offer there.
+    /// a prompt of four unchecked boxes is the least useful thing to offer there.
     #[test]
     fn nothing_detected_preselects_every_tool() {
         let detected: Vec<ToolId> = Vec::new();
@@ -252,7 +252,7 @@ mod tests {
         for detected in [
             Vec::new(),
             vec![ToolId::Codex],
-            vec![ToolId::Claude, ToolId::Agents],
+            vec![ToolId::Claude, ToolId::Pi],
             TOOLS.iter().map(|tool| tool.id).collect(),
         ] {
             let ordered = ordered_for(&detected);
@@ -307,7 +307,9 @@ mod tests {
     #[test]
     fn the_flag_still_accepts_an_empty_selection() {
         assert_eq!(
-            crate::tools::parse_tools("none").expect("none parses"),
+            crate::tools::parse_tools("none")
+                .expect("none parses")
+                .tools,
             Vec::new(),
             "the refusal leaked from the prompt into the flag"
         );

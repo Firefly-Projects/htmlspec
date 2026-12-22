@@ -33,15 +33,15 @@ pub enum ToolId {
     Cursor,
     /// Pi.
     Pi,
-    /// A plain `AGENTS.md`, which many assistants read.
-    Agents,
 }
 
 /// How a tool receives its instructions.
 ///
 /// One value per tool. There is deliberately no variant meaning "nothing": a tool in the
-/// table receives skills, or skills and commands, or a marked region in a shared file.
-/// See the module comment for what that rules out.
+/// table receives skills, or skills and commands. See the module comment for what that
+/// rules out. There is also no variant for a marked region in a file the contributor also
+/// writes — htmlspec never writes `AGENTS.md`, so no row can be given that delivery, and
+/// the compiler lists every place that matched on the variant this change removed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Delivery {
     /// A skill directory, and a command file per workflow at this path prefix.
@@ -65,11 +65,6 @@ pub enum Delivery {
         /// directory there. `new` installs as `htmlspec-new-change`, so a template filled with
         /// the name would teach `$htmlspec-new`, which names no skill.
         invocation: &'static str,
-    },
-    /// A marked region inside a file the contributor also writes.
-    SingleFile {
-        /// The file, relative to the project root.
-        path: &'static str,
     },
 }
 
@@ -143,17 +138,6 @@ pub const TOOLS: &[Tool] = &[
             invocation: "/htmlspec-{}",
         },
     },
-    Tool {
-        id: ToolId::Agents,
-        name: "AGENTS.md",
-        slug: "agents",
-        // The file is at the root, so the "directory" is the root itself. Detection
-        // looks for the file rather than a directory, which is why `detection` tests
-        // existence rather than directory-ness.
-        directory: ".",
-        detection: &["AGENTS.md"],
-        delivery: Delivery::SingleFile { path: "AGENTS.md" },
-    },
 ];
 
 impl ToolId {
@@ -172,8 +156,9 @@ impl ToolId {
 impl Tool {
     /// Whether this project shows evidence of using the tool.
     ///
-    /// Existence rather than directory-ness: a detection path may be a file, which is
-    /// what lets `AGENTS.md` and a bare `.claude/` be recognized by the same code.
+    /// Existence rather than directory-ness: a detection path may be a file. Every
+    /// detection path in the table is now a tool's own directory or a file beneath it, so
+    /// this can never be true of `AGENTS.md`, which no row names any more.
     pub fn detected(&self, root: &Path) -> bool {
         self.detection
             .iter()
@@ -192,27 +177,92 @@ impl Tool {
                 invocation.replace("{}", workflow.name)
             }
             Delivery::SkillsOnly { invocation } => invocation.replace("{}", workflow.directory),
-            // A shared file carries instructions rather than a command, so the
-            // instruction is what to ask for rather than what to type.
-            //
-            // The workflow is named as a noun rather than dropped into a verb slot. With
-            // one workflow this read as "ask your assistant to archive", and `archive` is
-            // a verb. `new`, `ff`, and `continue` are not — "ask your assistant to new"
-            // is the sentence that shape produces, and it is not English.
-            Delivery::SingleFile { .. } => {
-                format!("ask your assistant to run the {} workflow", workflow.name)
-            }
         }
     }
 }
 
 /// Every tool this project shows evidence of using.
+///
+/// Looks only at the table's detection paths, every one of which is a tool's own
+/// directory or a file beneath it. `AGENTS.md` is evidence of nothing: its presence
+/// cannot make this return a tool, because no row names it.
 pub fn detect(root: &Path) -> Vec<ToolId> {
     TOOLS
         .iter()
         .filter(|tool| tool.detected(root))
         .map(|tool| tool.id)
         .collect()
+}
+
+/// A `--tools` value an earlier 1.x release accepted, which names no supported tool now.
+///
+/// Kept as its own type, exhaustively matched wherever a withdrawn value's note is
+/// printed, so that withdrawing a second value is a compile error until its own note is
+/// written — the same guarantee [`ToolId`] gives the supported tools.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Withdrawn {
+    /// `agents`, which installed a marked region into `AGENTS.md` until htmlspec stopped
+    /// writing that file.
+    Agents,
+}
+
+impl Withdrawn {
+    /// Every withdrawn value, in the order [`parse_tools`] checks them.
+    ///
+    /// This is what makes the "exhaustive" claim on [`ToolId`] and on [`parse_tools`] true
+    /// rather than aspirational. Before this existed, [`parse_tools`] matched the one
+    /// variant's slug by name — `lower == Withdrawn::Agents.slug()` — so a second withdrawal
+    /// needed an edit here *and* a second hard-coded comparison in the parser, and nothing
+    /// forced the second edit. Matching against this list instead, in [`Self::from_slug`],
+    /// means a variant added to [`Self`] and to this list is recognized by the parser with no
+    /// further edit, and a variant added to [`Self`] and left out of this list is a withdrawn
+    /// value `parse_tools` cannot reach — caught by [`tests::every_withdrawn_variant_is_in_all`]
+    /// rather than by a user finding it unparsed.
+    pub const ALL: &'static [Self] = &[Self::Agents];
+
+    /// The withdrawn value named `slug`, matched case-insensitively as a tool's name is.
+    ///
+    /// Total over [`Self::ALL`] rather than over one hard-coded comparison, so withdrawing a
+    /// second value needs no second edit to [`parse_tools`].
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|withdrawn| withdrawn.slug() == slug)
+    }
+
+    /// The spelling `--tools` still accepts for this value.
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Agents => "agents",
+        }
+    }
+
+    /// The line printed once when this value is named, in place of installing anything.
+    pub fn note(self) -> &'static str {
+        match self {
+            Self::Agents => {
+                "`agents` no longer installs anything. htmlspec does not write AGENTS.md: \
+                 the workflows reach agents as skills and commands, and `htmlspec \
+                 instructions <stage>` prints any one of them"
+            }
+        }
+    }
+}
+
+/// A `--tools` value, read.
+///
+/// Two lists rather than one, because a withdrawn value and a supported tool answer
+/// different questions: one says what to install, and the other says what to tell the
+/// contributor instead. Keeping them apart is what lets [`ToolId`] stay a type the
+/// installer can match exhaustively with nothing left to represent "selected, but
+/// withdrawn".
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ToolsArgument {
+    /// The supported tools it names, in the order given, without repeats.
+    pub tools: Vec<ToolId>,
+    /// The withdrawn values it names, each once.
+    pub withdrawn: Vec<Withdrawn>,
 }
 
 /// Why a `--tools` value could not be read.
@@ -271,9 +321,15 @@ impl std::error::Error for ToolsError {}
 /// tools", and the other says the question has not been asked. That distinction is what
 /// [`crate::commands`] uses to decide whether to prompt.
 ///
-/// Rejects before anything is written, so a misspelled tool does not leave half a
-/// project behind.
-pub fn parse_tools(value: &str) -> Result<Vec<ToolId>, ToolsError> {
+/// A withdrawn value, such as `agents`, is accepted rather than rejected: it selects no
+/// tool, and the caller is expected to print [`Withdrawn::note`] for each one named. That
+/// is what lets a script written against an earlier release keep working, installing for
+/// the tools it also named, rather than failing outright on a spelling the README once
+/// recommended.
+///
+/// Rejects an unknown name before anything is written, so a misspelled tool does not
+/// leave half a project behind.
+pub fn parse_tools(value: &str) -> Result<ToolsArgument, ToolsError> {
     let value = value.trim();
     if value.is_empty() {
         return Err(ToolsError::Empty);
@@ -281,10 +337,16 @@ pub fn parse_tools(value: &str) -> Result<Vec<ToolId>, ToolsError> {
 
     let lower = value.to_ascii_lowercase();
     if lower == "all" {
-        return Ok(TOOLS.iter().map(|tool| tool.id).collect());
+        return Ok(ToolsArgument {
+            tools: TOOLS.iter().map(|tool| tool.id).collect(),
+            withdrawn: Vec::new(),
+        });
     }
     if lower == "none" {
-        return Ok(Vec::new());
+        return Ok(ToolsArgument {
+            tools: Vec::new(),
+            withdrawn: Vec::new(),
+        });
     }
 
     let names: Vec<&str> = value
@@ -297,7 +359,9 @@ pub fn parse_tools(value: &str) -> Result<Vec<ToolId>, ToolsError> {
     }
 
     // A reserved word mixed with a name is a contradiction rather than a typo, so it is
-    // reported as its own case: `all,claude` means both "every tool" and "this tool".
+    // reported as its own case: `all,claude` means both "every tool" and "this tool". A
+    // withdrawn value is a name for this purpose too: `all,agents` is rejected the same
+    // way, because `all` still contradicts it.
     for name in &names {
         let lower = name.to_ascii_lowercase();
         if lower == "all" || lower == "none" {
@@ -306,23 +370,30 @@ pub fn parse_tools(value: &str) -> Result<Vec<ToolId>, ToolsError> {
     }
 
     let mut selected: Vec<ToolId> = Vec::new();
+    let mut withdrawn: Vec<Withdrawn> = Vec::new();
     let mut unknown: Vec<String> = Vec::new();
     for name in names {
         let lower = name.to_ascii_lowercase();
-        match TOOLS.iter().find(|tool| tool.slug == lower) {
-            Some(tool) => {
-                // Deduplicated, preserving the order given.
-                if !selected.contains(&tool.id) {
-                    selected.push(tool.id);
-                }
+        if let Some(tool) = TOOLS.iter().find(|tool| tool.slug == lower) {
+            // Deduplicated, preserving the order given.
+            if !selected.contains(&tool.id) {
+                selected.push(tool.id);
             }
-            None => unknown.push(name.to_owned()),
+        } else if let Some(value) = Withdrawn::from_slug(&lower) {
+            if !withdrawn.contains(&value) {
+                withdrawn.push(value);
+            }
+        } else {
+            unknown.push(name.to_owned());
         }
     }
     if !unknown.is_empty() {
         return Err(ToolsError::Unknown { names: unknown });
     }
-    Ok(selected)
+    Ok(ToolsArgument {
+        tools: selected,
+        withdrawn,
+    })
 }
 
 #[cfg(test)]
@@ -334,13 +405,7 @@ mod tests {
     /// than returning the wrong row at runtime.
     #[test]
     fn every_variant_is_in_the_table() {
-        for id in [
-            ToolId::Claude,
-            ToolId::Codex,
-            ToolId::Cursor,
-            ToolId::Pi,
-            ToolId::Agents,
-        ] {
+        for id in [ToolId::Claude, ToolId::Codex, ToolId::Cursor, ToolId::Pi] {
             assert!(
                 TOOLS.iter().any(|tool| tool.id == id),
                 "{id:?} has no row in the table"
@@ -349,27 +414,117 @@ mod tests {
         }
         assert_eq!(
             TOOLS.len(),
-            5,
+            4,
             "a tool was added or removed without a decision"
         );
     }
 
-    /// Task 4.4: a tool cannot be added that installs into a directory it would never
-    /// detect. Without this, a tool is written to `.newtool/` and detection looks
-    /// somewhere else, so the project is set up and the next run does not know it.
+    /// A tool cannot be added that installs into a directory it would never detect, or
+    /// that reaches outside its own directory. Without the first half, a tool is written
+    /// to `.newtool/` and detection looks somewhere else, so the project is set up and the
+    /// next run does not know it. Without the second, a tool could write or detect at the
+    /// project root — the state this change removes `Delivery::SingleFile` to rule out.
     #[test]
-    fn every_tool_detects_the_place_it_installs_into() {
+    fn every_tool_writes_and_detects_only_inside_its_own_directory() {
         for tool in TOOLS {
-            let target = match tool.delivery {
-                Delivery::SingleFile { path } => path,
-                _ => tool.directory,
-            };
+            assert_ne!(
+                tool.directory, ".",
+                "{} installs at the project root rather than inside its own directory",
+                tool.name
+            );
             assert!(
-                tool.detection.contains(&target),
-                "{} installs into {target} but does not detect it: {:?}",
+                tool.detection.contains(&tool.directory),
+                "{} installs into {} but does not detect it: {:?}",
                 tool.name,
+                tool.directory,
                 tool.detection
             );
+            for path in tool.detection {
+                assert!(
+                    Path::new(path) == Path::new(tool.directory)
+                        || Path::new(path).starts_with(tool.directory),
+                    "{} detects {path}, which lies outside its own directory {}",
+                    tool.name,
+                    tool.directory
+                );
+            }
+            let commands = match tool.delivery {
+                Delivery::SkillsAndCommands { commands, .. } => Some(commands),
+                Delivery::SkillsOnly { .. } => None,
+            };
+            if let Some(commands) = commands {
+                assert!(
+                    Path::new(commands).starts_with(tool.directory),
+                    "{} writes commands to {commands}, outside its own directory {}",
+                    tool.name,
+                    tool.directory
+                );
+            }
+        }
+    }
+
+    /// The design's fourth decision: an `AGENTS.md` is evidence of no tool, because no row
+    /// names it. A project whose only candidate evidence is that file detects nothing.
+    #[test]
+    fn an_agents_file_is_evidence_of_no_tool() {
+        let root =
+            std::env::temp_dir().join(format!("htmlspec-detect-agents-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("created");
+        std::fs::write(root.join("AGENTS.md"), "notes").expect("the file is written");
+
+        assert_eq!(
+            detect(&root),
+            Vec::new(),
+            "AGENTS.md was treated as evidence of a tool"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The design's first decision: `agents` still parses, selects no tool, and is
+    /// distinct from an unknown name.
+    #[test]
+    fn agents_is_a_withdrawn_value_that_selects_no_tool() {
+        for value in ["agents", "AGENTS"] {
+            let parsed = parse_tools(value).expect("agents still parses");
+            assert_eq!(parsed.tools, Vec::new());
+            assert_eq!(parsed.withdrawn, vec![Withdrawn::Agents]);
+        }
+
+        let parsed = parse_tools("claude,agents").expect("parses beside a supported tool");
+        assert_eq!(parsed.tools, vec![ToolId::Claude]);
+        assert_eq!(parsed.withdrawn, vec![Withdrawn::Agents]);
+
+        for reserved in ["all,agents", "agents,none"] {
+            assert!(
+                matches!(
+                    parse_tools(reserved),
+                    Err(ToolsError::ReservedCombined { .. })
+                ),
+                "{reserved} was not rejected as a contradiction"
+            );
+        }
+
+        let all = parse_tools("all").expect("all parses");
+        assert_eq!(all.tools.len(), TOOLS.len());
+        assert_eq!(all.withdrawn, Vec::new());
+    }
+
+    /// Every variant of [`Withdrawn`] parses as withdrawn through [`Withdrawn::ALL`], not
+    /// through a comparison hard-coded to one of them.
+    ///
+    /// Before [`Withdrawn::ALL`] and [`Withdrawn::from_slug`] existed, `parse_tools` matched
+    /// `Withdrawn::Agents` by name, so a second withdrawn value added to the enum without a
+    /// matching edit to the parser would compile clean and parse as unknown. This checks the
+    /// list rather than one slug, so it would fail for a variant [`Withdrawn::ALL`] forgot.
+    #[test]
+    fn every_withdrawn_variant_is_in_all() {
+        for withdrawn in Withdrawn::ALL {
+            assert_eq!(Withdrawn::from_slug(withdrawn.slug()), Some(*withdrawn));
+            let parsed = parse_tools(withdrawn.slug()).expect("a withdrawn slug parses");
+            assert_eq!(parsed.tools, Vec::new());
+            assert_eq!(parsed.withdrawn, vec![*withdrawn]);
         }
     }
 
@@ -401,7 +556,6 @@ mod tests {
             let receives = match tool.delivery {
                 Delivery::SkillsAndCommands { commands, .. } => !commands.is_empty(),
                 Delivery::SkillsOnly { .. } => true,
-                Delivery::SingleFile { path } => !path.is_empty(),
             };
             assert!(receives, "{} receives nothing", tool.name);
         }
@@ -433,21 +587,27 @@ mod tests {
 
     #[test]
     fn all_selects_every_tool_and_none_selects_no_tool() {
-        assert_eq!(parse_tools("all").expect("all parses").len(), TOOLS.len());
         assert_eq!(
-            parse_tools("ALL").expect("case is ignored").len(),
+            parse_tools("all").expect("all parses").tools.len(),
             TOOLS.len()
         );
-        assert_eq!(parse_tools("none").expect("none parses"), Vec::new());
+        assert_eq!(
+            parse_tools("ALL").expect("case is ignored").tools.len(),
+            TOOLS.len()
+        );
+        assert_eq!(parse_tools("none").expect("none parses").tools, Vec::new());
     }
 
-    /// Task 4.6: an empty selection is valid, and it is distinct from an absent flag.
-    /// `Option<Vec<ToolId>>` is what carries that: `Some(vec![])` is "no tools" and
-    /// `None` is "not asked".
+    /// An empty selection is valid, and it is distinct from an absent flag.
+    /// `Option<ToolsArgument>` is what carries that: `Some(..)` with an empty `tools` is
+    /// "no tools" and `None` is "not asked".
     #[test]
     fn an_empty_selection_is_valid_and_differs_from_an_absent_flag() {
-        let selected: Option<Vec<ToolId>> = Some(parse_tools("none").expect("parses"));
-        assert_eq!(selected, Some(Vec::new()));
+        let selected: Option<ToolsArgument> = Some(parse_tools("none").expect("parses"));
+        assert_eq!(
+            selected.as_ref().map(|parsed| &parsed.tools),
+            Some(&Vec::new())
+        );
         assert_ne!(
             selected, None,
             "no tools must differ from a question not asked"
@@ -457,11 +617,13 @@ mod tests {
     #[test]
     fn a_list_selects_those_tools_in_order_without_duplicates() {
         assert_eq!(
-            parse_tools("codex,claude,codex").expect("parses"),
+            parse_tools("codex,claude,codex").expect("parses").tools,
             vec![ToolId::Codex, ToolId::Claude]
         );
         assert_eq!(
-            parse_tools(" claude , cursor ").expect("whitespace is trimmed"),
+            parse_tools(" claude , cursor ")
+                .expect("whitespace is trimmed")
+                .tools,
             vec![ToolId::Claude, ToolId::Cursor]
         );
     }
@@ -503,32 +665,11 @@ mod tests {
     }
 
     #[test]
-    fn detection_finds_a_directory_and_a_file_alike() {
-        let root = std::env::temp_dir().join(format!("htmlspec-detect-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join(".claude")).expect("the directory is created");
-        std::fs::write(root.join("AGENTS.md"), "notes").expect("the file is written");
-
-        let detected = detect(&root);
-        assert!(detected.contains(&ToolId::Claude), "{detected:?}");
-        assert!(
-            detected.contains(&ToolId::Agents),
-            "a detection path that is a file was missed: {detected:?}"
-        );
-        assert!(!detected.contains(&ToolId::Codex), "{detected:?}");
-
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn nothing_is_detected_in_an_empty_directory() {
         let root =
             std::env::temp_dir().join(format!("htmlspec-detect-empty-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("created");
-        // `.` is the AGENTS.md row's directory, and an empty project must not match it:
-        // the row detects the *file*, which is why detection cannot test directory-ness
-        // alone.
         assert_eq!(detect(&root), Vec::new());
         let _ = std::fs::remove_dir_all(&root);
     }

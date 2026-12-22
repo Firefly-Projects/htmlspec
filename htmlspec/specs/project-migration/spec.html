@@ -23,7 +23,7 @@
     <div class="hs-page">
       <header class="hs-masthead">
         <h1>project-migration</h1>
-        <p>Defines how an existing OpenSpec project becomes an HTMLSpec project: what is enumerated mechanically, what an agent must read and decide, the plan that records every decision before anything is written, the staging location the migrated project is assembled in, the order the stages run in, and the checks that gate promotion. It exists because HTMLSpec is a spinoff of OpenSpec and every plausible adopter already has an OpenSpec project, and because the conversion that looks obvious — markdown to HTML, file by file — produces a valid project that has lost the reasoning it was migrating.</p>
+        <p>Defines how an existing OpenSpec project becomes an HTMLSpec project: what is enumerated mechanically, what an agent must read and decide, the plan that records every decision before anything is written, the staging location the migrated project is assembled in, the order the stages run in, and the checks that gate promotion. It exists because HTMLSpec is a spinoff of OpenSpec and every plausible adopter already has an OpenSpec project, and because the conversion that looks obvious — markdown to HTML, file by file — produces a valid project that has lost the reasoning it was migrating. Migration never writes, moves, or deletes a file named <code>AGENTS.md</code>: the survey lists one it finds as it lists any file, the plan accounts for it as dropped, and promotion refuses a staged project that holds one (<em>Migration never writes, moves, or deletes AGENTS.md</em>).</p>
         <dl class="hs-meta">
           <dt>Kind</dt>
           <dd><span class="hs-kind">specification</span></dd>
@@ -1326,6 +1326,64 @@
                 <dd>the plan drops or folds the file</dd>
                 <dt>Then</dt>
                 <dd>the plan's reason says that the creation date goes with the file</dd>
+              </dl>
+            </article>
+          </section>
+          <section class="requirement" id="req-migration-never-writes-moves-or-deletes-agents-md" data-change="unchanged">
+            <h3>Migration never writes, moves, or deletes AGENTS.md <span class="hs-id">req-migration-never-writes-moves-or-deletes-agents-md</span></h3>
+            <p>Migration SHALL NOT create, write, edit, move, or delete a file named <code>AGENTS.md</code>, in the source project, in the staging location, or in the destination. It SHALL NOT convert, fold, or carry one.</p>
+            <p>The survey SHALL enumerate an <code>AGENTS.md</code> it finds as it enumerates any file. The plan SHALL account for it with the disposition dropped, and the reason that it is left as it is, outside htmlspec. Dropped is the accurate disposition: the file does not cross into the migrated project, and it stays where it was.</p>
+            <p>Promotion SHALL refuse a staging location that holds a file named <code>AGENTS.md</code>, in any case, beneath an entry promotion places, at any depth, and SHALL name each one. This checks the tree promotion would move, not a disposition, and not the whole staging location: an entry promotion does not place, such as a file beside the staged project directory, is not this check's business. The check SHALL NOT follow a symlink to decide it; a symlink itself named <code>AGENTS.md</code> beneath a placed entry is such a file, whatever it points to.</p>
+            <p>After a successful promotion, where the destination's root <code>AGENTS.md</code> holds a block OpenSpec or this program wrote, migration SHALL recommend removing it, in a note of the kind the bootstrap operation gives, and SHALL NOT edit the file. The note SHALL NOT change the outcome.</p>
+            <article class="scenario" id="scenario-a-source-agents-file-is-surveyed-and-dropped" data-change="unchanged">
+              <h4>A source file is surveyed and dropped</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a source project holding an <code>AGENTS.md</code></dd>
+                <dt>When</dt>
+                <dd>it is surveyed and planned</dd>
+                <dt>Then</dt>
+                <dd>the survey lists it, and the plan accounts for it with the disposition dropped and the reason "left as it is, outside htmlspec"</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-staged-agents-file-refuses-promotion" data-change="unchanged">
+              <h4>A staged file refuses promotion</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>an entry promotion places holds a file named <code>AGENTS.md</code>, at any depth beneath it, or a symlink by that name</dd>
+                <dt>Then</dt>
+                <dd>promotion refuses, naming each such path, and the destination is unchanged</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-an-agents-file-outside-what-promotion-places-is-not-refused" data-change="unchanged">
+              <h4>A file outside what promotion places is not refused</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a staging location holding a file named <code>AGENTS.md</code> that is not beneath an entry promotion places</dd>
+                <dt>When</dt>
+                <dd>the staged project is resolved</dd>
+                <dt>Then</dt>
+                <dd>it resolves, and that file is named by no fault</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-a-successful-promotion-recommends-removing-a-leftover-block" data-change="unchanged">
+              <h4>A successful promotion recommends removing a leftover block</h4>
+              <dl>
+                <dt>Given</dt>
+                <dd>a destination whose root <code>AGENTS.md</code> holds a block OpenSpec or htmlspec wrote</dd>
+                <dt>When</dt>
+                <dd>promotion succeeds</dd>
+                <dt>Then</dt>
+                <dd>one note recommends removing it, and the file is left exactly as it was</dd>
+              </dl>
+            </article>
+            <article class="scenario" id="scenario-the-source-and-destination-agents-files-are-never-written" data-change="unchanged">
+              <h4>The source and destination files are never written</h4>
+              <dl>
+                <dt>When</dt>
+                <dd>migration runs from the survey through promotion</dd>
+                <dt>Then</dt>
+                <dd>neither the source's nor the destination's <code>AGENTS.md</code> is created, written, moved, or deleted at any step</dd>
               </dl>
             </article>
           </section>

@@ -4382,7 +4382,25 @@ pub fn migrate_promote<O: Write, E: Write>(
                 // as it is.
                 if mode == PromoteMode::Perform && promotion.is_clear() {
                     match ready.promote() {
-                        Ok(moved) => promotion.moved = moved,
+                        Ok(moved) => {
+                            promotion.moved = moved;
+                            // Never written, read only to recommend, as `init` does for
+                            // the same file. Checked for both blocks a program once wrote,
+                            // since a migrated project may carry OpenSpec's stub as well
+                            // as htmlspec's own. One read of the file rather than one per
+                            // block: `find_all` used to be two calls to `find`, each opening
+                            // and reading `AGENTS.md` again for an answer the first read
+                            // already held.
+                            for (_block, leftover) in crate::leftover::find_all(
+                                ready.destination(),
+                                &[
+                                    crate::leftover::Block::Htmlspec,
+                                    crate::leftover::Block::OpenSpec,
+                                ],
+                            ) {
+                                let _ = streams.progress(&format!("note: {}", leftover.note()));
+                            }
+                        }
                         Err(error) => {
                             let _ = streams.failure(&format!(
                                 "the staged project could not be moved into {}: {error}. The \
@@ -6750,8 +6768,26 @@ pub fn bootstrap<O: Write, E: Write>(
         }
     };
 
+    // Never written, read only to recommend. The project root's AGENTS.md is the only one
+    // any release of htmlspec ever wrote, so only it is read, and only for this. The
+    // outcome below is unaffected either way.
+    report_leftover_agents_block(&project, streams);
+
     report_next_command(&selection.tools, &installed, streams);
     Outcome::Success
+}
+
+/// Where the project root's `AGENTS.md` holds a block htmlspec once wrote, recommends
+/// removing it. Never edits the file, and never changes the caller's outcome: the note is
+/// advice, and [`crate::leftover::find`] already answers `None` for a file it cannot read.
+fn report_leftover_agents_block<O: Write, E: Write>(
+    project: &ProjectRoot,
+    streams: &mut Streams<O, E>,
+) {
+    if let Some(leftover) = crate::leftover::find(project.path(), crate::leftover::Block::Htmlspec)
+    {
+        let _ = streams.progress(&format!("note: {}", leftover.note()));
+    }
 }
 
 /// Prints the banner, when a terminal is there to print it to.
@@ -6886,7 +6922,7 @@ fn install_instructions<O: Write, E: Write>(
     let mut installed = Vec::new();
     for id in tools {
         let tool = id.tool();
-        let written = crate::install::install(project.path(), tool, VERSION, streams)?;
+        let written = crate::install::install(project.path(), tool, VERSION)?;
         let _ = streams.report(&format!(
             "{}: {} file(s) in {}\n",
             tool.name,
@@ -6953,7 +6989,15 @@ pub fn init<O: Write, E: Write>(
     // project behind.
     let tools = match tools {
         Some(value) => match crate::tools::parse_tools(value) {
-            Ok(tools) => tools,
+            Ok(parsed) => {
+                // `agents` is still accepted, as a withdrawn value: it selects no tool,
+                // and this is the one note that names it. Exhaustive, so a later
+                // withdrawal must give its own note to compile.
+                for withdrawn in &parsed.withdrawn {
+                    let _ = streams.progress(&format!("note: {}", withdrawn.note()));
+                }
+                parsed.tools
+            }
             Err(error) => {
                 let _ = streams.failure(&error.to_string());
                 return Outcome::OperationalFailure;
