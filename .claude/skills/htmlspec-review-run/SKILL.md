@@ -5,7 +5,7 @@ allowed-tools: Bash(htmlspec:*), Read, Glob, Grep
 argument-hint: [the runbook and the record to check, or nothing to infer them]
 license: MIT
 metadata:
-  generatedBy: htmlspec 1.5.0
+  generatedBy: htmlspec 1.6.0
 ---
 
 Check a run's record against its runbook, before the record lands.

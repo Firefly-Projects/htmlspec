@@ -5,6 +5,19 @@ What this runbook's releases are. A release is the pair of canonical documents �
 identifies one such pair. Nothing else moves it: a run's record is history rather than procedure, so
 adding or editing one is not a release.
 
+## 0.6.2
+
+Published with the project's 1.6.0 release.
+
+**`task-regenerate-the-instructions`'s reason for not using `--tools all` is corrected.** From
+1.6.0 the program no longer writes `AGENTS.md` under any selection, so `all` no longer appends
+anything to it. The step's instruction is unchanged — run `--tools claude,codex,pi`, never `all`
+— and its remaining reason is that `all` also installs for Cursor, a tool this repository does not
+use.
+
+**What this release does not do.** The four steps, their order, and the seven requirements are
+unchanged, so this is a patch.
+
 ## 0.6.1
 
 Published with the project's 1.3.2 release.

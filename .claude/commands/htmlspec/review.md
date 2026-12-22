@@ -2,7 +2,7 @@
 description: Check a finished run's record against its runbook before it lands — each note against what its step asks for, each dropped step's reason, each outcome's method, and the go behind each step that needed one. Use when a run's steps are settled and its record has not landed.
 allowed-tools: Bash(htmlspec:*), Read, Glob, Grep
 argument-hint: [the runbook and the record to check, or nothing to infer them]
-generatedBy: htmlspec 1.5.0
+generatedBy: htmlspec 1.6.0
 ---
 
 Check a run's record against its runbook, before the record lands.

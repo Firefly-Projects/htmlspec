@@ -5,7 +5,7 @@ allowed-tools: Bash(htmlspec:*), Read, Write, Edit, Glob, Grep
 argument-hint: [the procedure to write, or the runbook to revise]
 license: MIT
 metadata:
-  generatedBy: htmlspec 1.5.0
+  generatedBy: htmlspec 1.6.0
 ---
 
 Write an html-spec runbook, or revise one inside a change.

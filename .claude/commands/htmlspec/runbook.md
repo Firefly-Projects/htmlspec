@@ -2,7 +2,7 @@
 description: Write an html-spec runbook, or revise one inside a change — its hazards and what each run must record as requirements, its steps in the order the hazards force, what the machine needs, the steps that wait for a person, and its version. Use when a procedure will be run again and again.
 allowed-tools: Bash(htmlspec:*), Read, Write, Edit, Glob, Grep
 argument-hint: [the procedure to write, or the runbook to revise]
-generatedBy: htmlspec 1.5.0
+generatedBy: htmlspec 1.6.0
 ---
 
 Write an html-spec runbook, or revise one inside a change.

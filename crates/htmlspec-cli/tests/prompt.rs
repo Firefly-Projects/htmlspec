@@ -26,6 +26,13 @@
 //! changes what the prompt writes: it breaks a line longer than the window, in the middle of a word.
 //! So the cases read the text with its line breaks taken out, and look for nothing a break could
 //! split, and one case runs in a window 12 columns wide, which continuous integration reads.
+//!
+//! **Why the `AGENTS.md` state table lives here too.** `stop-writing-the-agents-file`'s state
+//! table crosses the prompt and the flag: "the prompt, confirmed with its default" is one of its
+//! five selections, and only this file can drive that selection through a real process. The other
+//! four selections need no terminal, and are run here anyway rather than in `tests/cli.rs`, so one
+//! test covers a state against every selection together rather than splitting the table across two
+//! files.
 
 #![cfg(unix)]
 
@@ -69,7 +76,7 @@ const NARROW: Winsize = Winsize {
 };
 
 /// The tools the prompt lists, one row each.
-const ROWS: usize = 5;
+const ROWS: usize = 4;
 
 /// The question the prompt asks.
 const QUESTION: &str = "Which tools should htmlspec set up?";
@@ -420,7 +427,7 @@ fn refuse_an_empty_confirmation(label: &str, window: Winsize) -> String {
     let mut terminal = Terminal::start_in(&repository.0, &["init"], window);
     terminal.wait_for_the_rows();
 
-    // Uncheck every row: space, then down, five times.
+    // Uncheck every row: space, then down, four times.
     for row in 0..ROWS {
         terminal.press(SPACE, UNCHECKED_UNDER_THE_CURSOR);
         if row + 1 < ROWS {
@@ -525,4 +532,294 @@ fn the_flag_still_means_no_tools() {
         !left.iter().any(|name| name == ".pi" || name == ".claude"),
         "`--tools none` installed instructions: {left:?}"
     );
+}
+
+// -----------------------------------------------------------------------------
+// `stop-writing-the-agents-file`'s state table: `AGENTS.md`'s four states against the
+// five selections, each run twice. See the module comment for why the prompt's case
+// forces the whole table to live here.
+// -----------------------------------------------------------------------------
+
+/// htmlspec's own opening and closing markers, as every release through 1.5.0 wrote them.
+const HTMLSPEC_START: &str = "<!-- htmlspec:begin -->";
+const HTMLSPEC_END: &str = "<!-- htmlspec:end -->";
+
+/// One of the table's five selections, and how to run it.
+enum Selection {
+    /// A bare `init`, given no terminal.
+    Bare,
+    /// The prompt, confirmed with its default.
+    Prompt,
+    /// `--tools <value>`.
+    Flag(&'static str),
+}
+
+/// The table's five selections, named for test failure messages.
+const SELECTIONS: &[(&str, Selection)] = &[
+    ("bare", Selection::Bare),
+    ("prompt", Selection::Prompt),
+    ("tools-agents", Selection::Flag("agents")),
+    ("tools-all", Selection::Flag("all")),
+    ("tools-claude", Selection::Flag("claude")),
+];
+
+/// Runs one selection against `repository`, giving its exit code and everything it wrote,
+/// stdout and stderr together: the pseudo-terminal cannot tell the two apart, so neither
+/// can a case that must treat every selection alike.
+fn run_selection(repository: &Path, selection: &Selection) -> (i32, String) {
+    match selection {
+        Selection::Bare => {
+            let mut command = Command::new(binary());
+            command.arg("init").current_dir(repository);
+            let output = finished(command, "init");
+            (
+                output.status.code().unwrap_or(-1),
+                format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                ),
+            )
+        }
+        Selection::Flag(tools) => {
+            let mut command = Command::new(binary());
+            command
+                .args(["init", "--tools", tools])
+                .current_dir(repository);
+            let output = finished(command, "init --tools");
+            (
+                output.status.code().unwrap_or(-1),
+                format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                ),
+            )
+        }
+        Selection::Prompt => {
+            let mut terminal = Terminal::start(repository, &["init"]);
+            terminal.wait_for_the_rows();
+            terminal.send(ENTER);
+            let (status, text) = terminal.finish();
+            (status.code().unwrap_or(-1), text)
+        }
+    }
+}
+
+fn agents_file_bytes(repository: &Path) -> Option<Vec<u8>> {
+    std::fs::read(repository.join("AGENTS.md")).ok()
+}
+
+/// Builds a fresh repository holding `.claude/` per selection, with `fixture` written as
+/// `AGENTS.md` (or no file, when `fixture` is `None`), runs every selection of the table
+/// twice, and asserts throughout that the file's bytes never move from `fixture` and that
+/// every run exits 0. Returns each selection's name and what its two runs wrote, so the
+/// caller checks the note.
+fn run_every_selection_twice(
+    label: &str,
+    fixture: Option<&[u8]>,
+) -> Vec<(&'static str, [String; 2])> {
+    let mut outputs = Vec::new();
+    for (name, selection) in SELECTIONS {
+        let repository = Repository::new(&format!("{label}-{name}"));
+        std::fs::create_dir_all(repository.0.join(".claude")).expect("the detected directory");
+        if let Some(fixture) = fixture {
+            std::fs::write(repository.0.join("AGENTS.md"), fixture)
+                .expect("the fixture is written");
+        }
+        let original = agents_file_bytes(&repository.0);
+        assert_eq!(
+            original.as_deref(),
+            fixture,
+            "the fixture was not written as given"
+        );
+
+        let (code1, text1) = run_selection(&repository.0, selection);
+        assert_eq!(code1, 0, "{name}, first run, exited {code1}:\n{text1}");
+        assert_eq!(
+            agents_file_bytes(&repository.0),
+            original,
+            "{name}, first run, changed AGENTS.md"
+        );
+
+        let (code2, text2) = run_selection(&repository.0, selection);
+        assert_eq!(code2, 0, "{name}, second run, exited {code2}:\n{text2}");
+        assert_eq!(
+            agents_file_bytes(&repository.0),
+            original,
+            "{name}, second run, changed AGENTS.md"
+        );
+
+        outputs.push((*name, [text1, text2]));
+    }
+    outputs
+}
+
+/// Nothing but the withdrawn value's line ever names `AGENTS.md`, in a state where the
+/// file carries no leftover block.
+fn assert_no_leftover_note(outputs: &[(&'static str, [String; 2])]) {
+    for (name, texts) in outputs {
+        for text in texts {
+            if *name == "tools-agents" {
+                assert!(
+                    text.contains("no longer installs anything"),
+                    "{name} did not print the withdrawn value's line:\n{text}"
+                );
+            } else {
+                assert!(
+                    !text.contains("AGENTS.md"),
+                    "{name} named AGENTS.md with no leftover block present:\n{text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_absent_agents_file_stays_absent_under_every_selection() {
+    let outputs = run_every_selection_twice("absent", None);
+    assert_no_leftover_note(&outputs);
+}
+
+#[test]
+fn a_hand_written_agents_file_is_untouched_under_every_selection() {
+    let fixture: &[u8] = b"# My notes\n\nMine.\n";
+    let outputs = run_every_selection_twice("hand-written", Some(fixture));
+    assert_no_leftover_note(&outputs);
+
+    // The unreadable pass: the four selections that need no terminal, once more, with the
+    // file's permissions at 000. A read that fails must give no note and no failure.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repository = Repository::new("hand-written-unreadable");
+        std::fs::create_dir_all(repository.0.join(".claude")).expect("the detected directory");
+        let path = repository.0.join("AGENTS.md");
+        std::fs::write(&path, fixture).expect("the fixture is written");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000))
+            .expect("permissions set");
+
+        for (name, selection) in SELECTIONS.iter().filter(|(name, _)| *name != "prompt") {
+            let (code, text) = run_selection(&repository.0, selection);
+            assert_eq!(code, 0, "{name}, unreadable, exited {code}:\n{text}");
+            if *name == "tools-agents" {
+                assert!(
+                    text.contains("no longer installs anything"),
+                    "{name}:\n{text}"
+                );
+            } else {
+                assert!(
+                    !text.contains("AGENTS.md"),
+                    "{name} printed a note about a file it could not read:\n{text}"
+                );
+            }
+        }
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+            .expect("restored, so the fixture can be read back and the repository removed");
+        if !running_as_root() {
+            assert_eq!(
+                std::fs::read(&path).expect("readable again"),
+                fixture,
+                "the unreadable file was modified"
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+fn running_as_root() -> bool {
+    std::process::Command::new("id")
+        .arg("-u")
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim() == "0")
+        .unwrap_or(false)
+}
+
+/// A complete htmlspec block, in the shape every release through 1.5.0 wrote.
+fn stale_htmlspec_block() -> String {
+    format!(
+        "{HTMLSPEC_START}\n\
+         <!-- Generated by htmlspec 1.5.0. Edits between these markers are replaced when \
+         `htmlspec init` runs again. -->\n\n\
+         ## htmlspec: apply\n\nBody.\n\
+         {HTMLSPEC_END}"
+    )
+}
+
+#[test]
+fn a_stale_htmlspec_block_is_untouched_under_every_selection() {
+    let block = stale_htmlspec_block();
+    let fixture = format!("# Mine\n\n{block}\n");
+    // Computed from the fixture, not repeated as a literal: the fixture's own shape is
+    // what the note must report.
+    let bytes = block.len();
+    let lines = block.matches('\n').count() + 1;
+
+    let outputs = run_every_selection_twice("stale-block", Some(fixture.as_bytes()));
+    for (name, texts) in &outputs {
+        for text in texts {
+            assert!(
+                text.contains(&format!("{bytes} bytes in {lines} lines")),
+                "{name} did not report the block's size as {bytes} bytes in {lines} lines:\n{text}"
+            );
+            assert!(
+                text.contains("1.5.0"),
+                "{name} did not name the release:\n{text}"
+            );
+            assert!(
+                text.contains("htmlspec will not edit the file"),
+                "{name}:\n{text}"
+            );
+            if *name == "tools-agents" {
+                assert!(
+                    text.contains("no longer installs anything"),
+                    "{name} did not also print the withdrawn value's line:\n{text}"
+                );
+            }
+        }
+    }
+}
+
+/// htmlspec's opening marker with no closing one after it, its header naming 1.3.2.
+fn unclosed_htmlspec_block() -> String {
+    format!(
+        "{HTMLSPEC_START}\n\
+         <!-- Generated by htmlspec 1.3.2. Edits between these markers are replaced when \
+         `htmlspec init` runs again. -->\n\nsomething\n\nMy own prose below.\n"
+    )
+}
+
+#[test]
+fn an_unclosed_htmlspec_block_is_untouched_under_every_selection() {
+    let fixture = format!("# Mine\n\n{}", unclosed_htmlspec_block());
+
+    let outputs = run_every_selection_twice("unclosed-block", Some(fixture.as_bytes()));
+    for (name, texts) in &outputs {
+        for text in texts {
+            assert!(
+                text.contains("1.3.2"),
+                "{name} did not name the release:\n{text}"
+            );
+            assert!(
+                text.contains("cannot be told"),
+                "{name} did not say the block's end cannot be told:\n{text}"
+            );
+            assert!(
+                !text.contains("bytes in"),
+                "{name} gave a size for a block whose end is unknown:\n{text}"
+            );
+            assert!(
+                text.contains("htmlspec will not edit the file"),
+                "{name}:\n{text}"
+            );
+            if *name == "tools-agents" {
+                assert!(
+                    text.contains("no longer installs anything"),
+                    "{name} did not also print the withdrawn value's line:\n{text}"
+                );
+            }
+        }
+    }
 }

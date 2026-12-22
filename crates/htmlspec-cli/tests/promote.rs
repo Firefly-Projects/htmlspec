@@ -280,6 +280,165 @@ fn a_complete_migration_promotes_and_the_result_is_a_project() {
     );
 }
 
+// -----------------------------------------------------------------------------
+// `stop-writing-the-agents-file`'s ninth decision: migration never writes, moves, or
+// deletes an `AGENTS.md`.
+// -----------------------------------------------------------------------------
+
+/// Appends one surveyed entity and a matching dropped plan item to `migration`'s survey
+/// and plan, so an added entity participates in the coverage check the way any other
+/// would.
+fn add_dropped_entity(migration: &Migration, source: &str, reason: &str) {
+    let survey_path = migration.scratch.0.join("survey.json");
+    let text = std::fs::read_to_string(&survey_path).expect("readable");
+    let mut payload: serde_json::Value = serde_json::from_str(&text).expect("parses");
+    payload["entities"]
+        .as_array_mut()
+        .expect("an array")
+        .push(serde_json::json!({ "path": source, "kind": "unrecognized" }));
+    std::fs::write(&survey_path, payload.to_string()).expect("written");
+
+    let plan_path = migration.scratch.0.join("plan.html");
+    let plan = std::fs::read_to_string(&plan_path).expect("readable");
+    let item = format!(
+        "<li class=\"task\" id=\"task-entity-agents\" data-change=\"added\" \
+         data-state=\"todo\"><h3>Entity: AGENTS.md</h3>\
+         <p data-field=\"note\">source: {source}</p>\
+         <p data-field=\"note\">destination: none</p>\
+         <p data-field=\"note\">disposition: dropped</p>\
+         <p data-field=\"note\">reason: {reason}</p></li>"
+    );
+    let plan = plan.replacen("</main>", &format!("{item}</main>"), 1);
+    std::fs::write(&plan_path, plan).expect("written");
+}
+
+/// A plan that drops the source's `AGENTS.md`, "left as it is, outside htmlspec", promotes
+/// without complaint, and neither the source's copy nor the destination's own, pre-existing
+/// one is ever touched.
+#[test]
+fn a_dropped_agents_file_promotes_and_both_files_are_untouched() {
+    let migration = Migration::stage("dropped-agents", 1);
+    add_dropped_entity(
+        &migration,
+        "openspec/AGENTS.md",
+        "left as it is, outside htmlspec",
+    );
+
+    // The real source project migration never receives a path to: nothing in the pipeline
+    // could reach this even if it tried, and this is the file that proves it.
+    let source_file = migration.scratch.0.join("source/openspec/AGENTS.md");
+    std::fs::create_dir_all(source_file.parent().expect("a parent")).expect("created");
+    std::fs::write(&source_file, "OpenSpec's own instructions.\n").expect("written");
+    let source_before = std::fs::read(&source_file).expect("readable");
+
+    // The destination's own, pre-existing AGENTS.md, which is the contributor's file and
+    // not the migration's to touch.
+    let destination_file = migration.destination.join("AGENTS.md");
+    std::fs::write(&destination_file, "# The destination's own notes\n").expect("written");
+    let destination_before = std::fs::read(&destination_file).expect("readable");
+
+    let (code, out, err) = migration.promote(&[]);
+    assert_eq!(code, SUCCESS, "promotion refused: {out}{err}");
+    assert!(
+        out.contains("every surveyed entity has a disposition"),
+        "{out}"
+    );
+
+    assert_eq!(
+        std::fs::read(&source_file).expect("readable"),
+        source_before,
+        "the source's AGENTS.md was touched"
+    );
+    assert_eq!(
+        std::fs::read(&destination_file).expect("readable"),
+        destination_before,
+        "the destination's own AGENTS.md was touched"
+    );
+}
+
+/// Where the destination's root already holds OpenSpec's stub, a successful promotion
+/// recommends removing it, by the same kind of note `init` gives for htmlspec's own block,
+/// and never edits the file.
+#[test]
+fn a_destinations_openspec_stub_is_reported_and_left_alone_after_promotion() {
+    let migration = Migration::stage("openspec-stub", 1);
+    let destination_file = migration.destination.join("AGENTS.md");
+    let stub = "<!-- OPENSPEC:START -->\nRun `openspec` workflows.\n<!-- OPENSPEC:END -->\n";
+    std::fs::write(&destination_file, stub).expect("written");
+
+    let (code, out, err) = migration.promote(&[]);
+    assert_eq!(code, SUCCESS, "promotion refused: {out}{err}");
+    assert!(
+        err.contains("<!-- OPENSPEC:START -->") && err.contains("<!-- OPENSPEC:END -->"),
+        "no note named OpenSpec's stub:\n{err}"
+    );
+    assert!(
+        err.contains("no longer uses OpenSpec"),
+        "the note did not say the project no longer uses OpenSpec:\n{err}"
+    );
+
+    assert_eq!(
+        std::fs::read_to_string(&destination_file).expect("readable"),
+        stub,
+        "promotion edited the destination's AGENTS.md"
+    );
+}
+
+/// A staged project holding `AGENTS.md` beneath `htmlspec/`, the entry promotion moves,
+/// refuses promotion, names the fault in `stagingFaults`, and leaves the destination exactly
+/// as it was.
+#[test]
+fn a_staged_agents_file_refuses_promotion_and_leaves_the_destination_unchanged() {
+    let migration = Migration::stage("staged-agents", 1);
+    let destination_before = snapshot(&migration.destination);
+    std::fs::write(
+        migration.staged.join("htmlspec/AGENTS.md"),
+        "staged by mistake\n",
+    )
+    .expect("written");
+
+    let (code, out, err) = migration.promote(&[]);
+    assert_eq!(code, DOCUMENT_VIOLATION, "{out}{err}");
+    assert!(out.contains("staging fault"), "{out}");
+    assert!(out.contains("AGENTS.md"), "{out}");
+    assert_eq!(
+        snapshot(&migration.destination),
+        destination_before,
+        "a staged AGENTS.md still let promotion move something"
+    );
+
+    let (code, out, _) = migration.promote(&["--json"]);
+    assert_eq!(code, DOCUMENT_VIOLATION, "{out}");
+    let payload: serde_json::Value = serde_json::from_str(&out).expect("the payload parses");
+    let faults = payload["stagingFaults"]
+        .as_array()
+        .expect("stagingFaults is an array");
+    assert!(
+        faults.iter().any(|fault| fault
+            .as_str()
+            .is_some_and(|text| text.contains("AGENTS.md"))),
+        "{faults:?}"
+    );
+}
+
+/// An `AGENTS.md` at the staging root, beside `htmlspec/`, does not refuse promotion.
+///
+/// **This corrects an earlier version of the check, which refused it.** Promotion never
+/// touches anything at the staging root but the entries it places, so a file there, however
+/// it got there, never crosses into the destination regardless of what this check does.
+#[test]
+fn a_staging_root_agents_file_does_not_refuse_promotion() {
+    let migration = Migration::stage("staged-agents-at-root", 1);
+    std::fs::write(migration.staged.join("AGENTS.md"), "never moved\n").expect("written");
+
+    let (code, out, err) = migration.promote(&[]);
+    assert_eq!(code, SUCCESS, "promotion refused: {out}{err}");
+    assert!(
+        !migration.destination.join("AGENTS.md").exists(),
+        "a staging-root AGENTS.md was promoted into the destination"
+    );
+}
+
 /// The version gate refuses in the migrated project without an advance.
 ///
 /// The migration's own claim about history, checked where it matters: the declaration equals the

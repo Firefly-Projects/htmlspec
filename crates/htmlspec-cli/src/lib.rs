@@ -38,6 +38,7 @@ mod install;
 // project. A runtime check would report it to the wrong person, after shipping.
 #[cfg(test)]
 mod invocations;
+mod leftover;
 mod migrate;
 mod operation;
 mod order;
@@ -1357,6 +1358,58 @@ mod tests {
         );
     }
 
+    /// The stage names `help` lists, in the order [`stage_help_naming`] wrote them.
+    ///
+    /// Parsed from the list's own grammar — "The stage: " followed by zero, one, two, or
+    /// three-or-more comma- and "or"-joined names — rather than by taking the first
+    /// occurrence of each workflow's name anywhere in the help text. A first-occurrence scan
+    /// cannot distinguish a name genuinely absent from the list from one the same sentence
+    /// happens to mention for another reason, and reads a list with a name repeated or
+    /// dropped as if it were merely reordered.
+    fn stage_list_order(help: &str) -> Vec<&str> {
+        let Some(rest) = help.strip_prefix("The stage") else {
+            return Vec::new();
+        };
+        let Some(rest) = rest.strip_prefix(':') else {
+            // "The stage" alone, with no colon: the empty list.
+            return Vec::new();
+        };
+        let rest = rest.trim();
+        if rest.is_empty() {
+            return Vec::new();
+        }
+        // Three or more: "a, b, ..., or z". Matched first, because two items also contain
+        // " or " but never ", or ".
+        if let Some((head, last)) = rest.rsplit_once(", or ") {
+            let mut items: Vec<&str> = head.split(", ").collect();
+            items.push(last);
+            return items;
+        }
+        // Exactly two: "a or b", with no comma.
+        if let Some((first, second)) = rest.rsplit_once(" or ") {
+            return vec![first, second];
+        }
+        // Exactly one, with no separator at all.
+        vec![rest]
+    }
+
+    /// [`stage_list_order`] inverts [`stage_help_naming`] for any number of names, which is
+    /// what makes it safe to use as the order check below rather than a second place that
+    /// could silently disagree with the sentence the program actually builds.
+    #[test]
+    fn stage_list_order_inverts_stage_help_naming() {
+        for names in [
+            Vec::new(),
+            vec!["new"],
+            vec!["new", "apply"],
+            vec!["new", "apply", "archive"],
+            vec!["new", "apply", "archive", "explore", "review"],
+        ] {
+            let help = stage_help_naming(&names);
+            assert_eq!(stage_list_order(&help), names, "{help}");
+        }
+    }
+
     /// The stage argument's help names every workflow the program installs, in both spellings,
     /// and the help each spelling renders shows it.
     ///
@@ -1381,10 +1434,7 @@ mod tests {
                 .and_then(clap::Arg::get_help)
                 .map(ToString::to_string)
                 .unwrap_or_else(|| panic!("`{}` has no stage help", spelling.join(" ")));
-            let named: BTreeSet<&str> = help
-                .split(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
-                .filter(|word| !word.is_empty())
-                .collect();
+            let named: BTreeSet<&str> = stage_list_order(&help).into_iter().collect();
             for workflow in htmlspec_assets::instructions::WORKFLOWS {
                 assert!(
                     named.contains(workflow.name),
@@ -1397,6 +1447,26 @@ mod tests {
             assert!(
                 rendered.contains(&help),
                 "`htmlspec {} --help` does not show the stage help:\n{rendered}",
+                spelling.join(" ")
+            );
+
+            // Named in the table's own order, now that no shared file writes them as one
+            // document in that order: this help is the one place a reader meets every stage
+            // listed together. Parsed as the list `stage_help_naming` built — the items
+            // between "The stage: " and the final "or " — rather than taken from the first
+            // occurrence of each workflow's name anywhere in the help text. A first-occurrence
+            // search cannot tell a name that is genuinely absent from one the sentence happens
+            // to mention early for some other reason, and comparing the parsed list exactly
+            // catches a name repeated, dropped, or out of order alike, not only reordered.
+            let items = stage_list_order(&help);
+            let expected: Vec<&str> = htmlspec_assets::instructions::WORKFLOWS
+                .iter()
+                .map(|workflow| workflow.name)
+                .collect();
+            assert_eq!(
+                items,
+                expected,
+                "`htmlspec {} --help` does not list the stages, in the table's order: {help}",
                 spelling.join(" ")
             );
         }

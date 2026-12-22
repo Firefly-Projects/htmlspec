@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <meta content="1.0.0" name="htmlspec-version">
+    <meta content="proposal" name="htmlspec-kind">
+    <title>Stop writing the agents file</title>
+    <style>
+      @layer htmlspec-fallback {
+        body { margin: 0; padding: 2rem max(1rem, calc((100% - 44rem) / 2)); background: #fdfcfa; color: #1a1a1a; font-family: Charter, Georgia, "Times New Roman", Times, serif; font-size: 1.0625rem; line-height: 1.55; }
+        code, kbd, samp { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.88em; }
+        pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.8rem; line-height: 1.45; background: #f2efe9; border-left: 2px solid #d6d2ca; padding: 0.7rem 0.9rem; margin: 0.4rem 0; overflow-x: auto; }
+        .hs-skip-link { position: absolute; left: -9999px; top: 0; }
+        .hs-skip-link:focus { left: 1.5rem; top: 1.5rem; }
+      }
+    </style>
+    <link href="../../../assets/sha256-03627137bcbb81c9/htmlspec.css" rel="stylesheet">
+    <link href="../../../assets/sha256-04ac9a24fc436a87/htmlspec-print.css" media="print" rel="stylesheet">
+  </head>
+  <body>
+    <a class="hs-skip-link" href="#hs-content">Skip to content</a>
+    <div class="hs-page">
+      <header class="hs-masthead">
+        <h1>Stop writing the agents file</h1>
+        <p>htmlspec stops writing <code>AGENTS.md</code>. No selection writes it: not a bare <code>init</code>, not a re-run, not <code>--tools all</code>, not <code>--tools agents</code>, and not the prompt. <code>htmlspec migrate</code> never writes, moves, deletes, or carries one either. An htmlspec block already in a project's <code>AGENTS.md</code> is never edited. <code>init</code> reads the file for one purpose only: to recommend removing a leftover block, saying how big it is, which release wrote it, and how to delete it by hand. The workflows reach agents as skills and commands, as they already do for Claude Code, Codex, Cursor, and Pi, and through <code>htmlspec instructions &lt;stage&gt;</code>, which prints any workflow on demand. This change supersedes the draft <code>detect-the-agents-file-by-its-block</code>.</p>
+        <dl class="hs-meta">
+          <dt>Kind</dt>
+          <dd><span class="hs-kind">proposal</span></dd>
+          <dt>Contract</dt>
+          <dd>1.0.0</dd>
+          <dt>Subject</dt>
+          <dd>Stop writing the agents file</dd>
+        </dl>
+      </header>
+      <main class="hs-main" id="hs-content">
+        <section id="hs-decision">
+          <h2>The decision</h2>
+          <p>The person who owns this project decided it on 2026-12-21, in these words:</p>
+          <blockquote>
+            <p>I think I want a new proposal that never writes to Agents at all. If something is there for htmlspec it should be completely ignored.</p>
+          </blockquote>
+          <p>On reading the first draft of this change, they settled three more points, in these words:</p>
+          <ul>
+            <li>On an old block left in a project's <code>AGENTS.md</code>: "Yeah maybe when htmlspec runs it can do some check and recommend removing?"</li>
+            <li>On whether the rule also covers <code>htmlspec migrate</code>: "yes I want both".</li>
+            <li>On releasing it as 1.6.0: "Yes".</li>
+          </ul>
+          <p>So "completely ignored" became "never written". htmlspec still never writes <code>AGENTS.md</code>, never refreshes, rewrites, removes, or validates a block in it, and never lets it decide which tools are detected, selected, or installed. It may now read the file, only to recommend that a person remove a leftover block, and it never edits the file to act on that recommendation. The rule holds for <code>init</code> and for <code>migrate</code>.</p>
+        </section>
+        <section id="hs-why">
+          <h2>Why</h2>
+          <h3>A bare init appends 200 KB to a file a person wrote</h3>
+          <p>In 1.5.0, the tool table in <code>crates/htmlspec-cli/src/tools.rs</code> has an <code>agents</code> row. Its delivery is <code>Delivery::SingleFile { path: "AGENTS.md" }</code>, and the row counts as detected whenever the file exists. With no <code>--tools</code> and no terminal, <code>init</code> installs for every detected tool without asking. The region writer in <code>install.rs</code> then writes the full text of every workflow between the two markers.</p>
+          <p>A bare <code>init</code> with no terminal, run on a hand-written four-line, 93-byte <code>AGENTS.md</code>, appended 200,393 bytes and 3,443 lines: all twelve workflows. The result was 200,486 bytes and 3,447 lines. The same twelve texts also arrive under <code>.claude/</code>, once as skills and once as commands, so Claude Code holds three copies of each workflow.</p>
+          <h3>What it costs</h3>
+          <ul>
+            <li><strong>Claude Code</strong> loads <code>AGENTS.md</code> into every session where no <code>CLAUDE.md</code> is present, so all 200 KB sit in context before any work starts. A skill loads only its name and description until an agent uses it.</li>
+            <li><strong>Codex</strong> stops reading instruction files at 32 KiB by default, so it sees about one sixth of the block. Two single sections, <code>migrate</code> and <code>archive</code>, are each larger than that budget on their own.</li>
+            <li><strong>Every tool in the table already gets the workflows as skills.</strong> For Claude Code, Codex, Cursor, and Pi, the block is a duplicate. For Codex this was measured on 2026-12-21: <code>codex-cli 0.179.0</code>'s <code>codex debug prompt-input "hi"</code>, which renders the model's input without calling a model, listed all twelve <code>htmlspec-*</code> skills from <code>.codex/skills</code> in a repository set up by <code>htmlspec init --tools codex</code>. So removing the block does not cut Codex off.</li>
+          </ul>
+          <h3>The decision to inline was measured at 36 KB</h3>
+          <p>The archived change <code>2026-08-18-install-the-full-workflow-set</code> decided to write every body into the region. Its design named the risk and a fallback, a summary per workflow. Its evidence, <code>evidence-seven-workflow-install-2026-08-18</code>, measured a 36,386-byte, 779-line region for seven workflows and recorded: "The fallback is not needed." The same note bounded its claim: "a later workflow of that size would push the region past 40 KB", and "a <code>SingleFile</code> tool is the only delivery with this property". Both bounds held. At 1.5.0, with twelve workflows, the region is five and a half times what was judged acceptable then.</p>
+          <h3>OpenSpec went the same way</h3>
+          <p>OpenSpec, the project htmlspec started from, made the same journey in three steps:</p>
+          <ul>
+            <li>0.5.0 inlined its instructions into the root <code>AGENTS.md</code>, about 15 KB;</li>
+            <li>0.6.0, one day later, wrote a 614-byte stub instead;</li>
+            <li>1.0.0 and later write nothing to <code>AGENTS.md</code>, and remove their old markers from it;</li>
+            <li>2.x writes skills only, and leaves <code>AGENTS.md</code> untouched even when asked for <code>--tools agents</code>.</li>
+          </ul>
+          <p>This change takes OpenSpec's end state with one difference, which is the person's: an existing block is <strong>reported, not removed</strong>. Removing it would be a write, and htmlspec does not write this file. It tells the person, and the person deletes it.</p>
+          <h3>This repository works around it in prose</h3>
+          <p>The release runbook's step <code>task-regenerate-the-instructions</code> runs <code>htmlspec init --tools claude,codex,pi</code>, "and <strong>not</strong> <code>all</code>, which appends the workflow bodies to the hand-authored <code>AGENTS.md</code>". <code>cargo xtask check-installed</code> carries the same warning in a comment. Each is a person remembering an invariant the program could keep.</p>
+        </section>
+        <section id="hs-what-changes">
+          <h2>What changes</h2>
+          <ul>
+            <li><strong>The <code>agents</code> tool is gone from the table.</strong> htmlspec supports four tools: Claude Code, Codex, Cursor, and Pi. The type that let a tool receive "a marked region in a shared file" is removed, so htmlspec writing <code>AGENTS.md</code> is no longer a state the program can express.</li>
+            <li><strong><code>AGENTS.md</code> is evidence of nothing.</strong> Detection, selection, and installation never consult it. A project whose only sign of a tool was <code>AGENTS.md</code> now detects no tool, and a bare <code>init</code> says so, as it does for an empty project.</li>
+            <li><strong><code>init</code> recommends removing a leftover block.</strong> A separate, read-only check reads the project root's <code>AGENTS.md</code>. Where it holds <code>&lt;!-- htmlspec:begin --&gt;</code>, <code>init</code> prints one note: the block's size, the release that wrote it, that htmlspec no longer maintains it and agents load it on every call, and which lines to delete. It never edits the file, and the exit status does not change. No other command does this.</li>
+            <li><strong><code>htmlspec migrate</code> follows the same rule.</strong> It never writes, moves, deletes, or carries an <code>AGENTS.md</code>. Its plan accounts for OpenSpec's <code>openspec/AGENTS.md</code> as dropped, "left as it is, outside htmlspec". Promotion refuses a staged project that holds an <code>AGENTS.md</code>. A successful promotion recommends removing a leftover OpenSpec or htmlspec block from the destination's <code>AGENTS.md</code>, as <code>init</code> does.</li>
+            <li><strong><code>--tools agents</code> is still accepted, and writes nothing.</strong> It becomes a withdrawn value, as <code>init &lt;path&gt;</code> became a withdrawn spelling. It selects no tool, and one line says why and where the workflows are. A script that named <code>claude,agents</code> keeps working, and gets Claude Code's workflows.</li>
+            <li><strong><code>--tools all</code> means the four supported tools,</strong> and the prompt has four rows. There is no <code>AGENTS.md</code> row to tick.</li>
+            <li><strong><code>init</code>'s output names <code>AGENTS.md</code> in two notes only:</strong> the withdrawn value's line and the leftover block's. The "ask your assistant to run the new workflow (AGENTS.md)" line goes with the tool.</li>
+            <li><strong>The contract says it.</strong> At archival, project-bootstrap gains a requirement that the bootstrap operation never writes <code>AGENTS.md</code> and reads it only to recommend removing a leftover block. project-migration gains the same rule for migration. The shared-file requirement is withdrawn, and two others are modified.</li>
+            <li><strong>Release 1.6.0,</strong> as the person accepted, with a changelog entry, an Upgrading note, and the README's mentions corrected.</li>
+          </ul>
+        </section>
+        <section id="hs-working">
+          <h2>What working looks like</h2>
+          <p>In a repository holding <code>.claude/</code> and a hand-written <code>AGENTS.md</code>, <code>htmlspec init &lt;/dev/null</code> reports <code>detected: Claude Code</code>, installs Claude Code's skills and commands, and leaves <code>AGENTS.md</code> byte for byte as it was. Its output does not mention the file. Run it again, and the result is the same.</p>
+          <p>When <code>AGENTS.md</code> holds a block that 1.5.0 wrote, the file is again left byte for byte as it was, and <code>init</code> prints one note. The note says that <code>AGENTS.md</code> holds an htmlspec block of 200,393 bytes and 3,443 lines written by htmlspec 1.5.0. It says that htmlspec no longer maintains the block and that agents load it on every call. And it says to delete the lines from <code>&lt;!-- htmlspec:begin --&gt;</code> through <code>&lt;!-- htmlspec:end --&gt;</code> to remove it. The exit status is 0. Once the person deletes the block, the note stops.</p>
+          <p>When <code>AGENTS.md</code> holds the opening marker and no closing one, the file is left as it was. The note says the block's end cannot be told, and that the person removes it by deleting from the marker to the end of what htmlspec wrote.</p>
+          <p><code>htmlspec init --tools all</code> installs for Claude Code, Codex, Cursor, and Pi, and <code>AGENTS.md</code> is untouched. At a terminal, the prompt offers those four rows and no other.</p>
+          <p><code>htmlspec init --tools claude,agents</code> installs for Claude Code, exits 0, leaves <code>AGENTS.md</code> untouched, and prints one line: <code>agents</code> no longer installs anything, htmlspec does not write <code>AGENTS.md</code>, and the workflows reach agents as skills and commands and through <code>htmlspec instructions &lt;stage&gt;</code>.</p>
+          <p>In a repository whose only file is a hand-written <code>AGENTS.md</code>, a bare <code>init</code> without a terminal establishes the project, installs nothing, and says that no AI coding tool directories were detected.</p>
+          <p>Migrating an OpenSpec project whose <code>openspec/</code> holds OpenSpec's own <code>AGENTS.md</code>, the plan gives that file the disposition <code>dropped</code>, "left as it is, outside htmlspec", and promotion is satisfied. Where the repository's root <code>AGENTS.md</code> still holds OpenSpec's <code>&lt;!-- OPENSPEC:START --&gt;</code> stub, a successful promotion recommends removing it and leaves it as it was.</p>
+          <p>A person using an agent that reads only <code>AGENTS.md</code>, such as Jules or Aider, finds in the README how that agent reaches a workflow: <code>htmlspec instructions &lt;stage&gt;</code> prints it. They may mention that command in their own <code>AGENTS.md</code>. htmlspec writes nothing there.</p>
+          <p>In this repository, the release runbook's "not <code>all</code>" sentence gives its remaining reason, that <code>all</code> also installs for Cursor, which this repository does not use.</p>
+        </section>
+        <section id="hs-supersedes">
+          <h2>What this supersedes</h2>
+          <p>This change supersedes the draft <code>detect-the-agents-file-by-its-block</code>. That draft kept the <code>agents</code> tool and changed only detection: <code>AGENTS.md</code> would count as evidence only when it held the opening marker, so a bare <code>init</code> would refresh a block someone opted into and leave a hand-written file alone. Under the person's decision, no block is refreshed, so detection by the marker has nothing left to do.</p>
+          <p>Its analysis carries over: the measurement of what a bare <code>init</code> appends, the reading of which requirement governs detection, the state table of the file against the selections, and the case for keeping the "no AI coding tool directories were detected" line as it is. Its three new mechanisms do not: the <code>Evidence</code> sum type, the note naming <code>--tools agents</code>, and the reworded refusal for an unclosed region. Each existed to keep the block working. This change does not follow that draft, and has no <code>FOLLOWS</code>. The draft will not be archived.</p>
+        </section>
+        <section id="hs-alternatives">
+          <h2>Alternatives considered</h2>
+          <ul>
+            <li><strong>Detect the file by its block.</strong> This is the draft this change supersedes. It stops a bare <code>init</code> from writing into a hand-written file, and it keeps 200 KB in every file that opted in. The person chose not to write the file at all.</li>
+            <li><strong>Write a short pointer stub instead of the bodies.</strong> This is OpenSpec 0.6.0's step. A stub of about 500 bytes could tell an agent to run <code>htmlspec instructions &lt;stage&gt;</code>. It is still a write to a file the person wrote, and it would still need markers and the region writer. It is not built.</li>
+            <li><strong>Remove existing blocks, as OpenSpec 1.0 does.</strong> That cleans up projects that opted in, and it is a write. The person chose a recommendation instead: htmlspec says what to delete, and the person deletes it.</li>
+            <li><strong>Say nothing about an old block.</strong> This was the first draft's reading of "completely ignored". A block left at 1.5.0 keeps costing 200 KB in every session, with nothing to tell the person it is no longer maintained. The person asked for the check.</li>
+            <li><strong>Keep the row, and guard writes with a flag.</strong> A flag would leave a tool in the table that is selected and receives nothing, the state the <code>Delivery</code> sum type exists to rule out. Removing the variant makes the write unrepresentable instead.</li>
+            <li><strong>Reject <code>--tools agents</code> as an unknown tool.</strong> A script that ran <code>--tools claude,agents</code> would go from exit 0 to exit 2, and lose Claude Code's install as well. The design keeps the spelling, as its decision on the 1.x promise explains.</li>
+          </ul>
+        </section>
+        <section id="hs-scope">
+          <h2>Scope</h2>
+          <p>These are follow-ups. Each is named so the boundary is visible, and none is built here.</p>
+          <ul>
+            <li><strong>Where Codex reads skills, as future-proofing.</strong> Codex documents <code>.agents/skills</code> as a repository's skill folder, and OpenSpec moved its Codex skills there at 1.8.0. htmlspec writes them to <code>.codex/skills</code>. The 2026-12-21 measurement above shows <code>codex-cli 0.179.0</code> reads both folders. So nothing is broken. A later change can consider writing to <code>.agents/skills</code>, or to both, if Codex ever stops reading <code>.codex/skills</code>. This is low priority.</li>
+            <li><strong>Removing existing blocks.</strong> htmlspec recommends it, and the person does it.</li>
+            <li><strong>A pointer stub in <code>AGENTS.md</code>.</strong> The person chose not to write the file.</li>
+            <li><strong>A leftover OpenSpec stub in <code>CLAUDE.md</code>.</strong> OpenSpec 0.x also wrote its stub into <code>CLAUDE.md</code>. Neither <code>init</code> nor <code>migrate</code> reads or writes <code>CLAUDE.md</code>, before or after this change. Recommending its removal too would be the same kind of note, for a file the decision does not name.</li>
+          </ul>
+          <p>It also does not change these:</p>
+          <ul>
+            <li>what Claude Code, Codex, Cursor, and Pi receive, or how they are detected;</li>
+            <li>the workflow bodies, other than the migrate workflow's lines on <code>AGENTS.md</code>, or <code>htmlspec instructions</code>;</li>
+            <li>any operation, flag, exit code, or payload field. Promotion's new refusal reaches its payload as one more string in <code>stagingFaults</code>, which already holds every staging fault;</li>
+            <li>that migration's survey enumerates every file under <code>openspec/</code>, an <code>AGENTS.md</code> included, and modifies nothing;</li>
+            <li>this repository's own hand-written <code>AGENTS.md</code>, which holds no htmlspec block, so <code>init</code> prints no note here.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+    <script defer="" src="../../../assets/sha256-18327bef70d96fb5/mermaid.min.js"></script>
+    <script defer="" src="../../../assets/sha256-70bfdc84b15f11f3/vega.min.js"></script>
+    <script defer="" src="../../../assets/sha256-35a9821df838825b/vega-lite.min.js"></script>
+    <script defer="" src="../../../assets/sha256-c36254270219eee5/vega-embed.min.js"></script>
+    <script defer="" src="../../../assets/sha256-84427613110957a7/htmlspec.js"></script>
+  </body>
+</html>
